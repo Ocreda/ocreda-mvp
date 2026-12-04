@@ -3,11 +3,14 @@
 import { DragEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Check, Download, FileText, Loader as Loader2, Plus, Trash2, X } from 'lucide-react';
 import { extractDocumentText, type DocumentExtractionMethod } from '@/lib/notes-api';
+import { importedNoteDate } from '@/lib/import-note-content';
 
 export interface ImportNoteDraft {
   fileName: string;
   rawText: string;
   extractionMethod: 'exact' | DocumentExtractionMethod;
+  /** When the note was written (from its header or the file), so it keeps that date. */
+  writtenAt: string | null;
 }
 
 export interface ImportDomainDraft {
@@ -178,6 +181,7 @@ export default function NoteImporter({
               size: file.size,
               rawText,
               extractionMethod: 'exact',
+              writtenAt: importedNoteDate(rawText, file.lastModified),
             });
           } else {
             const extracted = await extractDocumentText(file, DOCUMENT_MIME_TYPES[extension]);
@@ -187,6 +191,7 @@ export default function NoteImporter({
               size: file.size,
               rawText: extracted.text,
               extractionMethod: extracted.extractionMethod,
+              writtenAt: importedNoteDate('', file.lastModified),
             });
           }
         } catch (error) {
@@ -219,10 +224,11 @@ export default function NoteImporter({
     setSuccessMessage('');
     try {
       await onImport(
-        selectedFiles.map(({ fileName, rawText, extractionMethod }) => ({
+        selectedFiles.map(({ fileName, rawText, extractionMethod, writtenAt }) => ({
           fileName,
           rawText,
           extractionMethod,
+          writtenAt,
         })),
         domainDrafts
           .map(({ title, description }) => ({ title: title.trim(), description: description.trim() }))
@@ -429,6 +435,7 @@ export default function NoteImporter({
                   <span className="break-all">{file.fileName}</span>
                   <span className="ml-2 font-normal text-muted-foreground">
                     {file.extractionMethod === 'ocr' ? 'OCR' : file.extractionMethod === 'document' ? 'extracted' : 'exact'}
+                    {file.writtenAt && ` · dated ${new Date(file.writtenAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
                   </span>
                 </summary>
                 <div className="border-t border-border p-2">

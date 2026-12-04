@@ -167,7 +167,7 @@ export function localImportNotes(
   inputs: NoteImportInput[],
   onProgress?: (completed: number, total: number) => void
 ): Note[] {
-  const created = inputs.map((input) => newNote(input.rawText, input.category));
+  const created = inputs.map((input) => ({ ...newNote(input.rawText, input.category), ...(input.createdAt ? { created_at: input.createdAt } : {}) }));
   writeAll([...created, ...readAll()]);
   onProgress?.(inputs.length, inputs.length);
   return created;

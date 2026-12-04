@@ -249,6 +249,8 @@ export async function importNotes(
           user_id: authData.user.id,
           raw_text: input.rawText,
           is_sample: isSample,
+          // Always sent: in a batch insert a missing value is saved as null, not the default.
+          created_at: input.createdAt ?? new Date().toISOString(),
           ...(includeCategories ? {
             category: input.category,
             category_updated_at: new Date().toISOString(),
@@ -261,7 +263,7 @@ export async function importNotes(
         categoriesSaved = false;
         result = await supabase
           .from('notes')
-          .insert(batch.map((input) => ({ user_id: authData.user.id, raw_text: input.rawText, is_sample: isSample })))
+          .insert(batch.map((input) => ({ user_id: authData.user.id, raw_text: input.rawText, is_sample: isSample, created_at: input.createdAt ?? new Date().toISOString() })))
           .select(LEGACY_NOTE_FIELDS);
       }
 

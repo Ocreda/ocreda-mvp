@@ -21,6 +21,8 @@ export interface Note {
 export interface NoteImportInput {
   rawText: string;
   category: string;
+  /** When the note was written, if the import knows; otherwise the import time. */
+  createdAt?: string | null;
 }
 
 export interface Question {
