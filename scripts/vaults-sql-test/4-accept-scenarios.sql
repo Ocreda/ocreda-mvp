@@ -2,9 +2,9 @@
 select id as kept_before from public.notes where raw_text = 'Alice idea one' \gset
 -- Alice changes note two, adds note three, makes link 2.
 set test.uid = 'aaaaaaaa-0000-0000-0000-000000000001';
-update public.public_notes set raw_text = 'Alice idea two, revised' where raw_text = 'Alice idea two';
-insert into public.public_notes (user_id, raw_text) values (auth.uid(), 'Alice idea three');
-select public.create_share_link() as link2 \gset
+update public.notes set raw_text = 'Alice idea two, revised' where raw_text = 'Alice idea two';
+insert into public.notes (user_id, raw_text) values (auth.uid(), 'Alice idea three');
+select public.create_share_link((select array_agg(id) from public.notes where user_id = auth.uid() and vault_id is null)) as link2 \gset
 select token as link1 from public.share_links order by created_at limit 1 \gset
 set test.uid = 'bbbbbbbb-0000-0000-0000-000000000002';
 \echo '-- link 2 seen before accepting (expect newer):'
@@ -19,8 +19,8 @@ select public.accept_shared_link(:'link1')->>'status', public.get_shared_link(:'
 select public.copy_shared_notes(:'link2');
 \echo '-- Carol shares; Bob gets a second vault:'
 set test.uid = 'cccccccc-0000-0000-0000-000000000003';
-insert into public.public_notes (user_id, raw_text) values (auth.uid(), 'Carol idea');
-select public.create_share_link() as link3 \gset
+insert into public.notes (user_id, raw_text) values (auth.uid(), 'Carol idea');
+select public.create_share_link((select array_agg(id) from public.notes where user_id = auth.uid() and vault_id is null)) as link3 \gset
 set test.uid = 'bbbbbbbb-0000-0000-0000-000000000002';
 select public.accept_shared_link(:'link3')->>'status';
 select name, (select count(*) from notes n where n.vault_id = v.id) as notes from vaults v order by name;

@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Loader as Loader2, Search, X } from 'lucide-react';
+import { Link2, Loader as Loader2, Search, X } from 'lucide-react';
 import { getNotes } from '@/lib/notes-api';
 import { loadDomains } from '@/lib/domains-api';
 import { Note } from '@/lib/types';
 
 /**
- * Picks many of the person's own notes to copy into their public notes:
- * search, narrow to one Domain, select everything shown, then add.
+ * Picks the person's own notes to share: search, narrow to one Domain, select
+ * everything shown, then make a link to what is selected. Notes can arrive
+ * already selected, when sharing started from a note or a Domain.
  */
 
 const UNSORTED = 'No Domain';
@@ -17,20 +18,23 @@ function titleOf(text: string): string {
   return text.trim().split('\n')[0].trim() || 'Untitled note';
 }
 
-export default function ShareNotePicker({ userId, alreadyPublic, onClose, onAdd }: {
+export default function ShareNotePicker({ userId, initialSelected, onClose, onCreateLink, error }: {
   userId: string;
-  /** Ids of private notes that already have a public copy. */
-  alreadyPublic: Set<string>;
+  /** Ids of notes to start with selected, from wherever sharing was asked for. */
+  initialSelected?: readonly string[];
   onClose: () => void;
-  onAdd: (notes: Note[]) => Promise<void>;
+  /** Makes a link to these notes. The picker stays open if it fails. */
+  onCreateLink: (notes: Note[]) => Promise<void>;
+  /** Why the last attempt failed, shown here since the page is behind this. */
+  error?: string;
 }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [domainOf, setDomainOf] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelected ?? []));
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -80,19 +84,19 @@ export default function ShareNotePicker({ userId, alreadyPublic, onClose, onAdd 
     return next;
   });
 
-  const add = async () => {
-    setAdding(true);
-    try { await onAdd((notes ?? []).filter((note) => selected.has(note.id))); }
-    finally { setAdding(false); }
+  const makeLink = async () => {
+    setCreating(true);
+    try { await onCreateLink((notes ?? []).filter((note) => selected.has(note.id))); }
+    finally { setCreating(false); }
   };
 
   const chip = (active: boolean) => `shrink-0 rounded-full border px-3 py-1 text-xs ${active ? 'border-[#477bea] bg-[#eef2ff] text-[#2f5fd0]' : 'border-[#dedede] bg-white text-[#555] hover:border-[#adc3ff]'}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 backdrop-blur-[4px] sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label="Add notes to public notes" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 backdrop-blur-[4px] sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label="Select notes to share" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white text-[#252525] shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#ececef] px-5 py-4">
-          <h2 className="text-base font-semibold text-[#222]">Add notes to public notes</h2>
+          <h2 className="text-base font-semibold text-[#222]">Select notes to share</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-[#f5f5f5]"><X className="h-4 w-4" /></button>
         </div>
 
@@ -126,7 +130,7 @@ export default function ShareNotePicker({ userId, alreadyPublic, onClose, onAdd 
                       <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#477bea]" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-[#222]">{titleOf(note.raw_text)}</span>
-                        <span className="block truncate text-xs text-[#777]">{domainOf[note.id] ?? UNSORTED}{alreadyPublic.has(note.id) ? ' · already public, will be updated' : ''}</span>
+                        <span className="block truncate text-xs text-[#777]">{domainOf[note.id] ?? UNSORTED}</span>
                       </span>
                     </label>
                   </li>
@@ -136,11 +140,11 @@ export default function ShareNotePicker({ userId, alreadyPublic, onClose, onAdd 
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-[#ececef] px-5 py-4">
-          <p className="text-sm text-[#777]" aria-live="polite">{selected.size} selected</p>
+          <p className={`text-sm ${error ? 'text-red-600' : 'text-[#777]'}`} role={error ? 'alert' : undefined} aria-live="polite">{error || `${selected.size} selected`}</p>
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className="rounded-md border border-[#dedede] px-4 py-2 text-sm hover:bg-[#f5f5f5]">Cancel</button>
-            <button type="button" disabled={!selected.size || adding} onClick={() => void add()} className="inline-flex items-center gap-2 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] disabled:cursor-not-allowed disabled:opacity-50">
-              {adding && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Add {selected.size > 0 ? selected.size : ''} {selected.size === 1 ? 'note' : 'notes'}
+            <button type="button" disabled={!selected.size || creating} onClick={() => void makeLink()} className="inline-flex items-center gap-2 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] disabled:cursor-not-allowed disabled:opacity-50">
+              {creating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}Make sharing link
             </button>
           </div>
         </div>

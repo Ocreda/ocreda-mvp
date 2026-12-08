@@ -1,17 +1,17 @@
 import { supabase } from './supabase';
-import { createNote } from './notes-api';
 import { Note } from './types';
 import { IS_LOCAL_MODE, localAcceptIntoVault, localReadVaults } from '@/dev/local-mode';  // DEV-LOCAL-MODE
 
 /**
- * Note sharing. A person copies notes into their public notes, then makes a
- * link to them. A link shares the public notes as they were when it was made
- * and works until it is revoked. Private notes are never readable through it:
- * public notes are separate copies in their own table.
+ * Note sharing. A person picks the notes they want to share and that makes a
+ * link, which works until it is revoked. The link holds its own frozen copy of
+ * the text it shares, so a private note is never readable through it and a
+ * link already sent does not change when the notes behind it do.
  */
 
-export type PublicNote = { id: string; rawText: string; sourceNoteId: string | null; createdAt: string };
 export type ShareLink = { id: string; token: string; createdAt: string; revokedAt: string | null; noteCount: number };
+/** One note a link holds, as the person who made it sees it. */
+export type ShareLinkNote = { position: number; rawText: string; notedAt: string };
 export type SharedNote = { position: number; title: string; /** Null when the visitor must sign in to read it. */ text: string | null; notedAt: string };
 export type SharedLinkView = {
   sharerName: string;
@@ -79,14 +79,14 @@ function titleOf(text: string): string {
 // ── Local development mode: sharing kept in the browser ──────────────────────
 
 type LocalLink = { id: string; token: string; createdAt: string; revokedAt: string | null; notes: Array<{ rawText: string; notedAt: string }>; copiedToDomain: string | null };
-type LocalSharing = { publicNotes: PublicNote[]; links: LocalLink[] };
+type LocalSharing = { links: LocalLink[] };
 const LOCAL_KEY = 'ocreda-local-sharing';
 
 function readLocal(): LocalSharing {
   try {
     const parsed = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? 'null') as LocalSharing | null;
-    return { publicNotes: parsed?.publicNotes ?? [], links: parsed?.links ?? [] };
-  } catch { return { publicNotes: [], links: [] }; }
+    return { links: parsed?.links ?? [] };
+  } catch { return { links: [] }; }
 }
 
 function writeLocal(state: LocalSharing): void {
@@ -94,72 +94,6 @@ function writeLocal(state: LocalSharing): void {
 }
 
 // ── The sharer's side ────────────────────────────────────────────────────────
-
-async function ownerId(): Promise<string> {
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) throw new Error('Your session has expired. Sign in again to continue.');
-  return data.user.id;
-}
-
-export async function listPublicNotes(): Promise<PublicNote[]> {
-  if (IS_LOCAL_MODE) return readLocal().publicNotes;  // DEV-LOCAL-MODE
-  const { data, error } = await supabase.from('public_notes')
-    .select('id,raw_text,source_note_id,created_at')
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []).map((row) => ({ id: row.id, rawText: row.raw_text, sourceNoteId: row.source_note_id, createdAt: row.created_at }));
-}
-
-/**
- * Copies a private note's text into the public notes. Copying the same note
- * again updates its public copy. Nothing else about the note comes along:
- * its insight cards quote other, private notes.
- */
-export async function copyNoteToPublic(note: Note): Promise<void> {
-  await copyNotesToPublic([note]);
-}
-
-const PUBLIC_COPY_BATCH_SIZE = 200;
-
-/** Copies many private notes into the public notes at once; ones already there are updated. */
-export async function copyNotesToPublic(notes: Note[]): Promise<void> {
-  const shareable = notes.filter((note) => !note.is_sample && note.raw_text.trim());
-  if (!shareable.length) return;
-  if (IS_LOCAL_MODE) {  // DEV-LOCAL-MODE
-    const state = readLocal();
-    shareable.forEach((note) => {
-      const existing = state.publicNotes.find((item) => item.sourceNoteId === note.id);
-      if (existing) existing.rawText = note.raw_text;
-      else state.publicNotes.unshift({ id: crypto.randomUUID(), rawText: note.raw_text, sourceNoteId: note.id, createdAt: new Date().toISOString() });
-    });
-    writeLocal(state);
-    return;
-  }
-  const userId = await ownerId();
-  for (let start = 0; start < shareable.length; start += PUBLIC_COPY_BATCH_SIZE) {
-    const { error } = await supabase.from('public_notes').upsert(
-      shareable.slice(start, start + PUBLIC_COPY_BATCH_SIZE).map((note) => ({ user_id: userId, raw_text: note.raw_text, source_note_id: note.id })),
-      { onConflict: 'user_id,source_note_id' },
-    );
-    if (error) throw error;
-  }
-}
-
-/** Takes a note out of the public notes. Links already made keep their copy until revoked. */
-export async function removePublicNote(id: string): Promise<void> {
-  if (IS_LOCAL_MODE) {  // DEV-LOCAL-MODE
-    const state = readLocal();
-    writeLocal({ ...state, publicNotes: state.publicNotes.filter((note) => note.id !== id) });
-    return;
-  }
-  const { error } = await supabase.from('public_notes').delete().eq('id', id);
-  if (error) throw error;
-}
-
-/** Copies a public note into the person's own private notes. */
-export async function copyPublicNoteToPrivate(note: PublicNote): Promise<void> {
-  await createNote(note.rawText);
-}
 
 export async function listShareLinks(): Promise<ShareLink[]> {
   if (IS_LOCAL_MODE) {  // DEV-LOCAL-MODE
@@ -175,22 +109,56 @@ export async function listShareLinks(): Promise<ShareLink[]> {
   }));
 }
 
-/** Makes a link to the public notes as they are now. Returns its token. */
-export async function createShareLink(): Promise<string> {
+/**
+ * Makes a link to the given notes, freezing their text as it is now. Returns
+ * its token. Only the person's own notes can be shared: shared notes and
+ * sample notes are left out.
+ */
+export async function createShareLink(notes: Note[]): Promise<string> {
+  const shareable = notes.filter((note) => !note.is_sample && !note.vault_id && note.raw_text.trim());
+  if (!shareable.length) throw new Error('Pick the notes you want to share');
   if (IS_LOCAL_MODE) {  // DEV-LOCAL-MODE
     const state = readLocal();
-    if (!state.publicNotes.length) throw new Error('Add a note to your public notes before making a link');
     const token = crypto.randomUUID().replace(/-/g, '');
+    const inOrder = [...shareable].sort((left, right) => right.created_at.localeCompare(left.created_at));
     state.links.unshift({
       id: crypto.randomUUID(), token, createdAt: new Date().toISOString(), revokedAt: null, copiedToDomain: null,
-      notes: state.publicNotes.map((note) => ({ rawText: note.rawText, notedAt: note.createdAt })),
+      notes: inOrder.map((note) => ({ rawText: note.raw_text, notedAt: note.created_at })),
     });
     writeLocal(state);
     return token;
   }
-  const { data, error } = await supabase.rpc('create_share_link');
+  const { data, error } = await supabase.rpc('create_share_link', { note_ids: shareable.map((note) => note.id) });
   if (error) throw error;
   return data as string;
+}
+
+/** The notes a link of the person's own holds, in the order it shares them. */
+export async function listShareLinkNotes(linkId: string): Promise<ShareLinkNote[]> {
+  if (IS_LOCAL_MODE) {  // DEV-LOCAL-MODE
+    const link = readLocal().links.find((item) => item.id === linkId);
+    return (link?.notes ?? []).map((note, position) => ({ position, rawText: note.rawText, notedAt: note.notedAt }));
+  }
+  const { data, error } = await supabase.from('share_link_notes')
+    .select('position,raw_text,noted_at')
+    .eq('link_id', linkId)
+    .order('position');
+  if (error) throw error;
+  return (data ?? []).map((row) => ({ position: row.position, rawText: row.raw_text, notedAt: row.noted_at }));
+}
+
+/**
+ * Takes a link away for good, which stops it working. Notes people already
+ * copied stay theirs, as does any vault made from it.
+ */
+export async function deleteShareLink(id: string): Promise<void> {
+  if (IS_LOCAL_MODE) {  // DEV-LOCAL-MODE
+    const state = readLocal();
+    writeLocal({ ...state, links: state.links.filter((link) => link.id !== id) });
+    return;
+  }
+  const { error } = await supabase.from('share_links').delete().eq('id', id);
+  if (error) throw error;
 }
 
 /** Stops a link working. Notes people already copied stay theirs. */
