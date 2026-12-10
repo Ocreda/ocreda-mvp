@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { format } from 'date-fns';
 import { ChevronDown, Loader as Loader2, RefreshCw } from 'lucide-react';
 import Navigation from '@/components/Navigation';
@@ -117,7 +118,7 @@ export default function AdminUsagePage() {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">AI usage</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Spend, requests, and models per person. Only admins see this page.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Spend, requests, and models per person. Only admins see this page. <Link href="/admin/analytics" className="text-[#487BE9] hover:underline">Analytics →</Link></p>
             </div>
             {allowed && <div className="flex items-center gap-2">
               <div className="flex rounded-lg border border-border bg-card p-0.5" role="radiogroup" aria-label="Time window">

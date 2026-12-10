@@ -2,12 +2,13 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, Loader as Loader2, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { previewNoteText } from '@/lib/note-markdown';
-import { acceptSharedLink, clearPendingShare, FREE_SHARED_NOTES, getSharedLink, rememberPendingShare, SharedLinkView, SharedNote } from '@/lib/sharing-api';
+import { acceptSharedLink, clearPendingShare, FREE_SHARED_NOTES, getSharedLink, recordShareLinkView, rememberPendingShare, SharedLinkView, SharedNote } from '@/lib/sharing-api';
+import { track } from '@/lib/analytics';
 import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
 
 /**
@@ -91,6 +92,14 @@ export default function SharedLink({ token }: { token: string }) {
     // Reloads when the visitor signs in, which unlocks the rest of the notes.
   }, [asVisitor, authLoading, token, user?.id]);
 
+  // One view per visit to the link, counted whether or not they are signed in.
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (state !== 'ready' || !view || view.isOwner || viewed.current) return;
+    viewed.current = true;
+    recordShareLinkView(token);
+  }, [state, token, view]);
+
   // Back from signing up: the link has done its job of bringing them here.
   useEffect(() => { if (signedIn) clearPendingShare(); }, [signedIn]);
 
@@ -103,6 +112,7 @@ export default function SharedLink({ token }: { token: string }) {
     setCopying(true); setError('');
     try {
       const accepted = await acceptSharedLink(token);
+      track('shared_notes_added', { notes: view?.notes.length ?? 0, status: accepted.status });
       setVault({ name: accepted.vaultName, status: accepted.status === 'older' ? 'older' : 'current' });
     }
     catch (err) { setError(err instanceof Error && err.message ? err.message : 'These notes could not be added. Please try again.'); }

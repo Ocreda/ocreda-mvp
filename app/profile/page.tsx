@@ -360,7 +360,8 @@ export default function ProfilePage() {
 
           {showAdminLink && <div className="bg-card border border-border rounded-2xl p-6 mb-4 shadow-sm">
             <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Admin</h2>
-            <Link href="/admin" className="text-sm font-medium text-[#487BE9] hover:underline">AI usage: spend, requests, and models per person →</Link>
+            <Link href="/admin" className="block text-sm font-medium text-[#487BE9] hover:underline">AI usage: spend, requests, and models per person →</Link>
+            <Link href="/admin/analytics" className="mt-2 block text-sm font-medium text-[#487BE9] hover:underline">Analytics: who comes back, time in the app, and value →</Link>
           </div>}
 
           <div className="bg-card border border-border rounded-2xl p-6 mb-4 shadow-sm">

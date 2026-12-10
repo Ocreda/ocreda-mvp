@@ -23,6 +23,7 @@ import { loadNotesUsing, loadSharedRetrieval, SharedRetrieval, storeSharedRetrie
 import { defaultNoteTitle, findAnchor, readNoteTitle, RELATED_NOTES_PAGE_SIZE, splitIntoParagraphs } from '@/supabase/functions/_shared/relevance';
 import { getAiMode, useAiMode } from '@/lib/ai-mode';
 import { setSampleMode, useSampleMode, workspaceScope } from '@/lib/sample-mode';
+import { setAnalyticsSample, track, trackOnce } from '@/lib/analytics';
 import { isSampleGuide, loadSampleVault, SampleVault } from '@/lib/sample-vault';
 import { listVaults, removeVault, setVaultInRetrieval, Vault } from '@/lib/vaults-api';
 import { FeedbackButton } from '@/components/FeedbackButton';
@@ -333,6 +334,7 @@ export default function OcredaHome() {
   const { user } = useAuth();
   const router = useRouter();
   const sampleMode = useSampleMode(user?.id);
+  useEffect(() => { setAnalyticsSample(sampleMode); }, [sampleMode]);
   // Domains, their notes, pins and projects are stored apart for the sample
   // vault, so the two sets never mix.
   const scope = user ? workspaceScope(user.id, sampleMode) : null;
@@ -683,6 +685,7 @@ export default function OcredaHome() {
   const hasSearchableShared = vaults.some((vault) => vault.useInRetrieval && vault.notes.length > 0);
   const toggleVaultRetrieval = async (vault: Vault) => {
     const on = !vault.useInRetrieval;
+    track('vault_search_toggled', { on });
     const apply = (value: boolean) => setVaults((current) => current.map((item) => item.id === vault.id ? { ...item, useInRetrieval: value } : item));
     apply(on);
     try { await setVaultInRetrieval(vault.id, on); }
@@ -733,6 +736,7 @@ export default function OcredaHome() {
   };
   const openExistingNote = (note: Note, autoSearch = true, fromNoteId: string | null = null) => {
     setError('');
+    track(note.vault_id ? 'shared_note_opened' : 'note_opened');
     // A shared note opens read-only, with no search of its own.
     if (note.vault_id) { setActiveSharedNoteId(note.id); return; }
     setNewNote(null);
@@ -747,6 +751,7 @@ export default function OcredaHome() {
     const isOrphans = category.toLowerCase() === ORPHANS_MUSE.toLowerCase();
     return (async () => {
       const created = await createNote(rawText, category);
+      track('note_created');
       // The note exists now, so a failure to file it must not invite saving it twice.
       let savedCategory: string | null = category;
       try { await assignNotesToDomain(requireUserId(), sampleMode, [created.id], category); }
@@ -790,6 +795,7 @@ export default function OcredaHome() {
     try {
       // Only update text: a pending autosave must not undo a Domain change.
       const updated = await updateNote(noteId, rawText);
+      trackOnce(`edited:${noteId}`, 'note_edited');
       setNotes((items) => items.map((note) => note.id === noteId ? { ...updated, category: note.category, category_updated_at: note.category_updated_at } : note));
     } catch (err) { setError(safeErrorMessage(err, 'Unable to save this note.')); throw err; }
     finally { setSaving(false); }
@@ -839,6 +845,7 @@ export default function OcredaHome() {
     const shareable = shared.filter((note) => !note.is_sample && !note.vault_id);
     if (!shareable.length) { setError('These notes cannot be shared.'); return; }
     setError('');
+    track('notes_shared', { count: shareable.length });
     router.push(`/sharing?select=${shareable.map((note) => note.id).join(',')}`);
   };
   const shareNote = (note: Note) => shareNotes([note]);
@@ -973,6 +980,7 @@ export default function OcredaHome() {
         inputs,
         (completed, total) => setImportProgress({ completed, total })
       );
+      track('notes_imported', { count: imported.length });
 
       const categorized = imported.map((note, index) => ({ ...note, category: inputs[index].category }));
       try {
@@ -1026,10 +1034,10 @@ export default function OcredaHome() {
         {activeProject && activePage ? <ProjectPageWorkspace key={activePage.id} project={activeProject} page={activePage} notes={notes} muses={muses} projects={projects} saving={saving} onBack={() => setActivePageId(null)} onChange={(page) => updateProjectPage(activeProject.id, page)} onAddNote={() => openNewNote()} onOpenNote={openExistingNote} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onDelete={() => removeProjectPage(activeProject.id, activePage.id)} />
           : activeProject ? <ProjectPagesGrid project={activeProject} onBack={() => { setActiveProjectId(null); setActivePageId(null); }} onAddPage={() => createProjectPage(activeProject.id)} onOpenPage={(page) => setActivePageId(page.id)} onEdit={() => setProjectEditor({ project: activeProject, title: activeProject.title, description: activeProject.description })} onDelete={() => removeProject(activeProject.id)} />
           : isEmpty ? <EmptyWorkspace displayName={displayName} userEmail={user?.email ?? ''} existingDomains={muses} onAddNote={() => openNewNote()} onImport={handleImport} onOpenImport={() => setImportOpen(true)} onTrySamples={user && !sampleMode ? () => setSampleMode(user.id, true) : undefined} importError={importError} progress={importProgress} />
-          : activeVault ? <VaultDetail vault={activeVault} busy={saving} onClose={() => setActiveVaultId(null)} onOpenNote={(note) => setActiveSharedNoteId(note.id)} onToggleRetrieval={() => void toggleVaultRetrieval(activeVault)} onRemove={() => void deleteVault(activeVault)} />
+          : activeVault ? <VaultDetail vault={activeVault} busy={saving} onClose={() => setActiveVaultId(null)} onOpenNote={(note) => { track('shared_note_opened', { from: 'vault' }); setActiveSharedNoteId(note.id); }} onToggleRetrieval={() => void toggleVaultRetrieval(activeVault)} onRemove={() => void deleteVault(activeVault)} />
           : activeMuse || showUnsorted ? <MuseDetail title={showUnsorted ? ORPHANS_MUSE : activeMuse ?? ''} notes={showUnsorted ? unsortedNotes : notesByMuse.get(activeMuse ?? '') ?? []} muses={muses} onMoveNotes={moveNotesToDomain} isUnsorted={showUnsorted} busy={saving} onClose={closeLibrary} onAddNote={() => openNewNote(showUnsorted ? ORPHANS_MUSE : activeMuse ?? ORPHANS_MUSE)} onOpenNote={openExistingNote} onEdit={() => { const meta = muses.find((item) => item.title === activeMuse); if (meta) setMuseEditor({ originalTitle: meta.title, title: meta.title, description: meta.description }); }} onDelete={() => { if (activeMuse) void removeMuse(activeMuse); }} onShare={sampleMode || showUnsorted ? undefined : () => void shareNotes(notesByMuse.get(activeMuse ?? '') ?? [])} onShareNotes={sampleMode ? undefined : shareNotes} />
           : view === 'muses' ? <MuseGrid muses={muses} projects={projects} notes={notes} notesByMuse={notesByMuse} busy={saving} onClose={closeLibrary} onAddNote={(muse) => openNewNote(muse ?? ORPHANS_MUSE)} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onEditMuse={(muse) => setMuseEditor({ originalTitle: muse.title, title: muse.title, description: muse.description })} onDeleteMuse={(title) => void removeMuse(title)} onOpenNote={openExistingNote} />
-          : <CortexHome vaults={vaults} onOpenVault={(vault) => setActiveVaultId(vault.id)} onToggleVaultRetrieval={(vault) => void toggleVaultRetrieval(vault)} onRemoveVault={(vault) => void deleteVault(vault)} projects={projects} muses={muses} pinnedMuseTitles={pinnedMuseTitles} notes={notes} notesByMuse={notesByMuse} userEmail={user?.email ?? ''} busy={saving} onOpenMuse={openMuse} onTogglePin={togglePinnedMuse} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onSpeak={() => openNewNote(undefined, true)} onAddNote={() => openNewNote()} onOpenImport={() => setImportOpen(true)} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onOpenNote={openExistingNote} onMoveNotes={moveNotesToDomain} onShareNotes={sampleMode ? undefined : shareNotes} recentNotes={recentNotes} />}
+          : <CortexHome vaults={vaults} onOpenVault={(vault) => { track('vault_opened', { notes: vault.notes.length }); setActiveVaultId(vault.id); }} onToggleVaultRetrieval={(vault) => void toggleVaultRetrieval(vault)} onRemoveVault={(vault) => void deleteVault(vault)} projects={projects} muses={muses} pinnedMuseTitles={pinnedMuseTitles} notes={notes} notesByMuse={notesByMuse} userEmail={user?.email ?? ''} busy={saving} onOpenMuse={openMuse} onTogglePin={togglePinnedMuse} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onSpeak={() => openNewNote(undefined, true)} onAddNote={() => openNewNote()} onOpenImport={() => setImportOpen(true)} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onOpenNote={openExistingNote} onMoveNotes={moveNotesToDomain} onShareNotes={sampleMode ? undefined : shareNotes} recentNotes={recentNotes} />}
         {notice && !error && <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-40 max-w-[90vw] -translate-x-1/2 rounded-lg bg-[#202020] px-4 py-3 text-sm text-white shadow-xl">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss" className="ml-4"><X className="inline h-4 w-4" /></button></div>}
         {error && !museEditor && !projectEditor && <div role="alert" className="fixed bottom-5 left-1/2 z-40 max-w-[90vw] -translate-x-1/2 rounded-lg bg-[#202020] px-4 py-3 text-sm text-white shadow-xl">{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="ml-4"><X className="inline h-4 w-4" /></button></div>}
       </section>
@@ -2180,6 +2188,15 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           // next time without searching again. A failed insight step is not
           // saved, so opening the note again retries it.
           if (!response.insight_failed) persistSavedRetrieval(userId, requestNote, inputs.goalText, retrievalMode, response, requestSignature);
+          const sharedIds = new Set(inputs.lookupNotes.filter((item) => item.vault_id).map((item) => item.id));
+          track('search_run', {
+            cards: response.insights?.length ?? 0,
+            related: response.results.length,
+            cards_failed: Boolean(response.insight_failed),
+            // How much of what came back is from notes others shared.
+            shared_related: response.results.filter((result) => sharedIds.has(result.note_id)).length,
+            shared_cards: (response.insights ?? []).filter((item) => item.note_ids.some((id) => sharedIds.has(id))).length,
+          });
           if (active) { setRetrieval(response); setSearchesFinished((count) => count + 1); }
         })
         .catch((err) => {
@@ -2422,6 +2439,33 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
    * Records a choice, or clears it. The screen changes at once; if saving
    * fails, it goes back to how it was and says so.
    */
+  /**
+   * Undo takes back the choice and nothing more (decided Dec 4). The card
+   * stays on the note, unaccepted, and any card a later search found for the
+   * same passage, hidden until now behind the accepted one, is dropped rather
+   * than revealed. Only the next search gives that passage a new card. The
+   * change is saved with the search, so the note opens the same way next time.
+   */
+  const keepUndoneCard = (view: CardView) => {
+    if (!retrieval) return;
+    const span = view.span;
+    const overlaps = (other: CardView) => Boolean(span && other.span && other.span.start < span.end && span.start < other.span.end);
+    const dropped = new Set(cardLayout.views
+      .filter((other) => other.id !== view.id && !other.fromNoteId && !decisions[other.id] && overlaps(other))
+      .map((other) => other.item));
+    const insights = retrieval.insights ?? [];
+    const kept = insights.filter((item) => !dropped.has(item));
+    if (!kept.some((item) => insightActionId(item, relationOf(item)) === view.id)) kept.push(view.item);
+    if (kept.length === insights.length && kept.every((item, position) => item === insights[position])) return;
+    const search: RelevanceSearch = { ...retrieval, insights: kept };
+    setRetrieval(search);
+    // A search whose suggestions failed was never saved, so there is nothing to update.
+    const saved = retrieval.insight_failed ? null : readSavedRetrieval(userId, note);
+    if (saved) {
+      cacheSavedRetrieval(userId, note.id, { ...saved, search, savedAt: new Date().toISOString() });
+      storeSharedRetrieval(note.id, SAVED_RETRIEVAL_VERSION, { signature: saved.signature, mode: saved.mode, search });
+    }
+  };
   const decide = (view: (typeof cardLayout.views)[number], choice: CardChoice | null, text?: string) => {
     const previous = decisions[view.id];
     const recordAction = () => {
@@ -2435,6 +2479,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     const handed = choice === 'solved' && view.item.direction === 'outbound' && !view.fromNoteId ? handedSolutionCard(view.item, note.id) : null;
     if (handed) {
       const marker: IncomingCardDecision = { ...handed.decision, cardId: handed.id, fromNoteId: handed.problemNoteId };
+      track('card_chosen', { kind: 'solution', choice: 'solved', other_note: true });
       setIncomingDecisions((current) => [...current, marker]);
       saveCardDecision(handed.problemNoteId, handed.id, handed.decision).then(recordAction).catch(() => {
         setIncomingDecisions((current) => current.filter((item) => item !== marker));
@@ -2458,6 +2503,10 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       return updated;
     });
     apply(next);
+    const undone = isActedCard(previous) && isPendingCard(next ?? undefined);
+    if (undone) keepUndoneCard(view);
+    if (undone) track('card_undone', { kind: view.kind });
+    else if (choice) track('card_chosen', { kind: view.kind, choice, shared: view.item.note_ids.some((id) => Boolean(noteById.get(id)?.vault_id)) });
     saveCardDecision(note.id, view.id, next).then(recordAction).catch(() => {
       apply(previous);
       setSaveState('error');
@@ -2503,6 +2552,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
   };
 
   const selectInsight = (index: number) => {
+    track('card_opened', { kind: cardLayout.views[index]?.kind ?? null });
     const sectionId = insightPlacements[index]?.section?.id;
     if (sectionId) selectSection(sectionId);
     setSelectedInsightIndex(index);
@@ -2533,6 +2583,12 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
   }, [cardLayout]);
   const activeCard = designCards.find((view) => view.id === activeCardId) ?? null;
   const relatedCount = relatedNotes.forWholeNote.length + noteSections.reduce((count, section) => count + relatedNotes.forSection(section.id).length, 0);
+  // Reading what the search brought back counts as using it: once per note
+  // per visit, when the panel opens with something in it.
+  useEffect(() => {
+    if (!summaryOpen || (designCards.length === 0 && relatedCount === 0)) return;
+    trackOnce(`suggestions:${note.id}`, 'suggestions_viewed', { cards: designCards.length, related: relatedCount });
+  }, [designCards.length, note.id, relatedCount, summaryOpen]);
   const insightFailed = Boolean(retrieval?.insight_failed);
   // When a note has cards, the notes the search matched without one come after
   // them: a page for each part they relate to, then one for the whole note
@@ -2559,7 +2615,12 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
 
   const closeDesignReading = () => { setPanelNoteId(null); setPanelRelevance(null); setPanelFocus(''); };
   const closeDesignPanel = () => { setSummaryOpen(false); setActiveCardId(null); closeDesignReading(); };
-  const openDesignCard = (cardId: string | null) => { setDropCardId(null); closeDesignReading(); setActiveCardId(cardId); setSummaryOpen(true); };
+  const openDesignCard = (cardId: string | null) => {
+    if (cardId && cardId !== activeCardId) {
+      const opened = designCards.find((view) => view.id === cardId);
+      if (opened) track('card_opened', { kind: opened.kind });
+    }
+    setDropCardId(null); closeDesignReading(); setActiveCardId(cardId); setSummaryOpen(true); };
   /** The panel button: the first card still waiting, or the first at all, or the empty state. */
   const openDesignPanel = () => {
     const live = designCards.filter((view) => view.decision?.choice !== 'rejected');
@@ -3810,7 +3871,7 @@ function RelatedNotesList({ heading, results, notesById, onOpen }: {
         const quote = plainNoteText(result.matched_text?.trim() ?? '');
         const summary = result.gist.trim() || notePreview(relatedNote);
         const reason = result.explanation.trim();
-        const openAtQuote = () => onOpen(result.note_id, quote);
+        const openAtQuote = () => { track('related_note_opened', { shared: Boolean(relatedNote?.vault_id) }); onOpen(result.note_id, quote); };
         return <li key={result.note_id} className="flex flex-col gap-2">
           <p className="text-[16px] leading-[1.75] text-[#6E6E74]">
             {quote
@@ -3818,7 +3879,7 @@ function RelatedNotesList({ heading, results, notesById, onOpen }: {
               : <span className="text-[#2B2B2E]">{summary}</span>}
             {reason && <> {reason}</>}
           </p>
-          <button type="button" onClick={() => onOpen(result.note_id, quote)} className="self-start text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">
+          <button type="button" onClick={() => { track('related_note_opened', { shared: Boolean(relatedNote?.vault_id) }); onOpen(result.note_id, quote); }} className="self-start text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">
             {relatedNote.shared_by ? `${relatedNote.shared_by}’s ` : ''}{noteLabel(relatedNote)} · {formatDate(relatedNote.created_at)} ↗
           </button>
         </li>;

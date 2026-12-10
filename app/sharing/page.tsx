@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { track } from '@/lib/analytics';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, ChevronDown, Copy, Link2, Loader as Loader2, Plus, Trash2 } from 'lucide-react';
 import ShareNotePicker from '@/components/ShareNotePicker';
@@ -94,11 +95,13 @@ export default function SharingPage() {
 
   const copyLinkFromList = async (token: string) => {
     setError('');
-    if (!(await copyLink(token))) setError('Could not copy the link. Select its address below and copy it by hand.');
+    if (await copyLink(token)) track('share_link_copied');
+    else setError('Could not copy the link. Select its address below and copy it by hand.');
   };
 
   const makeLink = (picked: Note[]) => run(async () => {
     const token = await createShareLink(picked);
+    track('share_link_created', { notes: picked.length });
     await load();
     setPickerOpen(false);
     setPreselected([]);
@@ -110,6 +113,7 @@ export default function SharingPage() {
     if (!confirm('Turn off this link? It will stop working for everyone. Notes people already added to their own account stay theirs.')) return;
     void run(async () => {
       await revokeShareLink(link.id);
+      track('share_link_turned_off', { deleted: false });
       if (openLinkId === link.id) setOpenLinkId(null);
       await load();
     }, 'Unable to turn off this link.').catch(() => { /* Shown above the list. */ });
@@ -122,6 +126,7 @@ export default function SharingPage() {
       : 'Delete this link? It will stop working for everyone and leave this list for good. Notes people already added to their own account stay theirs.')) return;
     void run(async () => {
       await deleteShareLink(link.id);
+      if (!link.revokedAt) track('share_link_turned_off', { deleted: true });
       if (openLinkId === link.id) setOpenLinkId(null);
       setLinkNotes((current) => { const next = { ...current }; delete next[link.id]; return next; });
       await load();

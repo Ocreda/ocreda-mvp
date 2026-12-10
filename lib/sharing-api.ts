@@ -214,6 +214,15 @@ export async function getSharedLink(token: string, asVisitor = false): Promise<S
   };
 }
 
+/**
+ * Counts one view of a link, for the admin Analytics page. Works without an
+ * account; the owner viewing their own link is not counted. Never throws.
+ */
+export function recordShareLinkView(token: string): void {
+  if (IS_LOCAL_MODE) return;  // DEV-LOCAL-MODE
+  void Promise.resolve(supabase.rpc('record_share_link_view', { link_token: token })).catch(() => undefined);
+}
+
 function readVaultView(raw: unknown): SharedLinkView['vault'] {
   if (!raw || typeof raw !== 'object') return null;
   const vault = raw as Record<string, unknown>;

@@ -6,6 +6,7 @@ import { SidebarProvider } from '@/lib/sidebar-context';
 import { AuthProvider } from '@/lib/auth-context';
 import AppShell from '@/components/AppShell';
 import AppChrome from '@/components/AppChrome';
+import ClarityScript from '@/components/ClarityScript';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -25,7 +26,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body className={inter.className}>
+      {/* data-clarity-mask: Microsoft Clarity records no text from any page (see ClarityScript). */}
+      <body className={inter.className} data-clarity-mask="True">
         <ThemeProvider>
           <AuthProvider>
             <SidebarProvider>
@@ -35,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </SidebarProvider>
           </AuthProvider>
         </ThemeProvider>
+        <ClarityScript />
       </body>
     </html>
   );

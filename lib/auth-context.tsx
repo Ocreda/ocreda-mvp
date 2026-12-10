@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
+import { flushAnalytics, setAnalyticsUser } from './analytics';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { IS_LOCAL_MODE, LOCAL_USER } from '@/dev/local-mode';  // DEV-LOCAL-MODE
@@ -62,6 +63,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Usage analytics follow whoever is signed in, on every page.
+  useEffect(() => { setAnalyticsUser(user?.id ?? null); }, [user?.id]);
+
   const signInWithOtp = async (email: string) => {
     const { error } = await supabase.auth.signInWithOtp({
       email,
@@ -84,6 +88,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     if (IS_LOCAL_MODE) return;  // DEV-LOCAL-MODE
+    // Sent while still signed in: afterwards the database would refuse them.
+    await flushAnalytics();
     await supabase.auth.signOut();
   };
 
