@@ -24,15 +24,14 @@ The executable examples verify:
 
 ## Locked configuration
 
-- Provider: Google Gemini Embeddings (uses the existing `GEMINI_API_KEY` secret)
-- Model: `gemini-embedding-2`
+- Provider: Qwen, through OpenRouter (uses the `OPENROUTER_API_KEY` secret)
+- Model: `qwen/qwen3-embedding-8b`, asked for 768 of its 4,096 dimensions
 - Dimension: `768`
-- Version: `google:gemini-embedding-2:768:v1`
-- Stored input: complete `raw_text`
-- Document task type: `RETRIEVAL_DOCUMENT`
-- Entry/query task type: `RETRIEVAL_QUERY`
+- Version: `qwen:qwen3-embedding-8b:768:instruct-v1`
+- Stored input: complete `raw_text`, as plain text
+- Queries (`RETRIEVAL_QUERY`): `Instruct: <task>\nQuery: <text>`
 
-The provider/model choice here applies only to embeddings. It does not choose Gemini as the reasoning model.
+Chosen on 2026-12-11 over Gemini Embedding 2, Voyage 4 Large and text-embedding-3-small: in a test on the sample vault it found related notes as well as the best of them inside the real search, at $0.01 per million tokens. The model choice here applies only to embeddings.
 
 ## Deployment order
 

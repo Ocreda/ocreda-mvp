@@ -127,10 +127,12 @@ export async function extractDocumentText(
       throw new Error('Your session has expired. Sign in again before extracting documents.');
     }
     if (response.status === 413) throw new Error('This file is too large. Choose a file smaller than 10 MB.');
-    if (response.status === 415) throw new Error('This file type isn\'t supported yet.');
+    if (response.status === 415) throw new Error('This file type can\'t be imported. Save it as a PDF or a text file and import that instead.');
     if (response.status === 400 || response.status === 422) {
       throw new Error('We couldn\'t read this document. Try another file or export it as PDF.');
     }
+    // The server's own message says what went wrong with this file (too long, no text, unreadable).
+    if (typeof payload?.error === 'string' && payload.error.trim()) throw new Error(payload.error);
     throw new Error('We couldn\'t process this document right now. Please try again.');
   }
   if (typeof payload?.text !== 'string' || !payload.text.trim()) {
@@ -544,7 +546,7 @@ async function prepareNotesForSemanticSearch(accessToken: string, samples: boole
         if (response.status === 401 || response.status === 403) {
           throw new Error('Your session has expired. Sign in again to search your notes.');
         }
-        if (typeof payload?.error === 'string' && payload.error.includes('GEMINI_API_KEY is not configured')) {
+        if (typeof payload?.error === 'string' && payload.error.includes('API_KEY is not configured')) {
           throw new Error('Semantic search is not configured on the server yet.');
         }
         throw new Error('Could not prepare your notes for semantic search. Please try again.');
@@ -604,7 +606,7 @@ export async function findSimilarNotes(
       throw new Error('Your session has expired. Sign in again to search your notes.');
     }
     const message = typeof payload?.error === 'string' ? payload.error : null;
-    if (message?.includes('GEMINI_API_KEY is not configured')) {
+    if (message?.includes('API_KEY is not configured')) {
       throw new Error('Semantic search is not configured on the server yet.');
     }
     throw new Error("We couldn't search your notes right now. Please try again.");
@@ -682,8 +684,8 @@ export async function findRelevantNotes(
   signal?: AbortSignal,
   /**
    * prefilter: the AI reads only the notes closest to each idea by embedding,
-   * not every note. Used when a saved note is opened; a note just written is
-   * searched in full.
+   * not every note. The app filters every search; false reads every note,
+   * kept for a later "search everything" option.
    */
   { prefilter = false }: { prefilter?: boolean } = {},
 ): Promise<RelevantNotesResponse> {

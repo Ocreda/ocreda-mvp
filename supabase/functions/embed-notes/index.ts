@@ -6,11 +6,12 @@ import {
   EMBEDDING_MODEL,
   EMBEDDING_PROVIDER,
   EMBEDDING_VERSION,
+  embeddingTokenUsage,
   generateSemanticEmbeddingResult,
   noteTitle,
   sha256,
 } from "../_shared/embeddings.ts";
-import { addTokenUsage, corsHeaders, emptyTokenUsage, googleTokenUsage } from "../_shared/gemini.ts";
+import { addTokenUsage, corsHeaders, emptyTokenUsage } from "../_shared/gemini.ts";
 import { recordUsageInBackground } from "../_shared/usage.ts";
 import { cleanIds, isEmbeddingEligible } from "../_shared/stage1.ts";
 
@@ -88,8 +89,9 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await query;
     if (error) throw error;
 
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
+    // Embeddings go through OpenRouter, on the same key as the rest of the AI.
+    const apiKey = Deno.env.get("OPENROUTER_API_KEY");
+    if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
 
     const results: Array<Record<string, unknown>> = [];
     for (const note of (data ?? []) as NoteEmbeddingRow[]) {
@@ -144,7 +146,7 @@ Deno.serve(async (req: Request) => {
           "RETRIEVAL_DOCUMENT",
           noteTitle(note.raw_text),
         );
-        addTokenUsage(usage, googleTokenUsage(EMBEDDING_MODEL, embeddingResult.tokenCount));
+        addTokenUsage(usage, embeddingTokenUsage(embeddingResult));
         const { data: saved, error: saveError } = await service
           .from("notes")
           .update({
@@ -162,7 +164,7 @@ Deno.serve(async (req: Request) => {
               ? {}
               : {
                 token_count: embeddingResult.tokenCount,
-                token_count_method: "gemini-prompt-v2",
+                token_count_method: "qwen-prompt-v1",
               }),
           })
           .eq("id", note.id)
@@ -212,7 +214,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    recordUsageInBackground({ userId: user.id, feature: "embed-notes", billedBy: "google", model: EMBEDDING_MODEL, steps: { embeddings: usage }, status: "ok", startedAt });
+    recordUsageInBackground({ userId: user.id, feature: "embed-notes", billedBy: "openrouter", model: EMBEDDING_MODEL, steps: { embeddings: usage }, status: "ok", startedAt });
 
     return json({
       success: true,

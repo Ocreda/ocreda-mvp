@@ -10,9 +10,10 @@
     "start:isolated": "NEXT_DIST_DIR=.next-build next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "build:functions": "tsc supabase/functions/_shared/relevance.ts supabase/functions/_shared/gemini.ts supabase/functions/_shared/note-why-experiment.ts --outDir .relevance-build --module commonjs --target es2020 --skipLibCheck",
+    "build:functions": "tsc supabase/functions/_shared/relevance.ts supabase/functions/_shared/gemini.ts supabase/functions/_shared/note-why-experiment.ts supabase/functions/_shared/embeddings.ts --outDir .relevance-build --module commonjs --target es2020 --skipLibCheck",
     "try:relevance": "npm run build:functions && node scripts/try-relevance.cjs",
     "test:relevance": "npm run build:functions && node scripts/relevance.test.cjs",
+    "embed:all": "npm run build:functions && node scripts/embed-all-notes.cjs",
     "build:note-markdown": "tsc lib/note-markdown.ts lib/note-editor-extensions.ts lib/sample-vault-data.ts --outDir .note-markdown-build --module commonjs --target es2020 --moduleResolution node --esModuleInterop --skipLibCheck",
     "test:note-markdown": "npm run build:note-markdown && node scripts/note-markdown-roundtrip.test.cjs"
   },

@@ -5,7 +5,6 @@ import {
   corsHeaders,
   emptyTokenUsage,
   generateWithGeminiResult,
-  googleTokenUsage,
   isRetryableGeminiError,
   modelForTier,
   readModelTier,
@@ -14,7 +13,7 @@ import {
   type TokenUsage,
 } from "../_shared/gemini.ts";
 import { recordUsageInBackground, type UsageStatus } from "../_shared/usage.ts";
-import { EMBEDDING_MODEL, generateSemanticEmbeddingResult } from "../_shared/embeddings.ts";
+import { embeddingTokenUsage, generateSemanticEmbeddingResult } from "../_shared/embeddings.ts";
 import { noteWhyPrompt, readNoteWhy, runNoteWhyExperiment } from "../_shared/note-why-experiment.ts";
 import {
   findDraftSections,
@@ -161,7 +160,7 @@ async function preFilterNotes(
   sections: DraftSection[],
   notes: NoteLike[],
   samples: boolean,
-  geminiKey: string | undefined,
+  apiKey: string,
   usage: TokenUsage,
 ): Promise<NoteLike[]> {
   const byId = new Map(notes.map((note) => [note.id, note]));
@@ -170,10 +169,9 @@ async function preFilterNotes(
   // Many ideas share the budget, so a draft split into many parts still reads about 60 notes.
   const perIdea = Math.max(PREFILTER_MIN_PER_IDEA, Math.min(PREFILTER_PER_IDEA, Math.ceil(PREFILTER_MAX_NOTES / Math.max(1, ideas.length))));
   try {
-    if (!geminiKey) throw new Error("GEMINI_API_KEY is not configured");
     const matches = await Promise.all(ideas.map(async (idea) => {
-      const embedded = await generateSemanticEmbeddingResult(idea, geminiKey, "RETRIEVAL_QUERY");
-      addTokenUsage(usage, googleTokenUsage(EMBEDDING_MODEL, embedded.tokenCount));
+      const embedded = await generateSemanticEmbeddingResult(idea, apiKey, "RETRIEVAL_QUERY");
+      addTokenUsage(usage, embeddingTokenUsage(embedded));
       const { data, error } = await supabase.rpc("match_notes_semantic", {
         query_embedding: embedded.values,
         // Room for the draft note itself and any of its near copies, which are skipped below.
@@ -565,7 +563,7 @@ Deno.serve(async (req: Request) => {
       history,
       draftNoteId: excludeNoteId,
       ...(prefilter
-        ? { selectNotes: (sections: DraftSection[]) => preFilterNotes(supabase, sections, notes, samples, Deno.env.get("GEMINI_API_KEY"), usage.prefilter) }
+        ? { selectNotes: (sections: DraftSection[]) => preFilterNotes(supabase, sections, notes, samples, apiKey, usage.prefilter) }
         : {}),
       goal: goalContext.goal,
       agentCount: DEFAULT_AGENT_COUNT,

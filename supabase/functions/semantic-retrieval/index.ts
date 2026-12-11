@@ -1,7 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { authenticateRequest, isAuthenticationError } from '../_shared/auth.ts';
-import { EMBEDDING_MODEL, generateSemanticEmbeddingResult } from '../_shared/embeddings.ts';
-import { googleTokenUsage } from '../_shared/gemini.ts';
+import { EMBEDDING_MODEL, embeddingTokenUsage, generateSemanticEmbeddingResult } from '../_shared/embeddings.ts';
 import { recordUsageInBackground } from '../_shared/usage.ts';
 import { corsHeaders } from '../_shared/gemini.ts';
 import { diversifyCandidates, parseVector, partitionNearDuplicates, type SemanticCandidate } from '../_shared/stage3.ts';
@@ -52,12 +51,12 @@ Deno.serve(async (req: Request) => {
     const similarityFloor = boundedNumber(body.similarity_floor, 0, -1, 1);
     const duplicateThreshold = boundedNumber(body.duplicate_threshold, 0.95, 0.8, 1);
     const diversityLambda = boundedNumber(body.diversity_lambda, 0.72, 0, 1);
-    const apiKey = Deno.env.get('GEMINI_API_KEY');
-    if (!apiKey) throw new Error('GEMINI_API_KEY is not configured');
+    const apiKey = Deno.env.get('OPENROUTER_API_KEY');
+    if (!apiKey) throw new Error('OPENROUTER_API_KEY is not configured');
 
     const startedAt = Date.now();
     const embedded = await generateSemanticEmbeddingResult(pageText, apiKey, 'RETRIEVAL_QUERY');
-    recordUsageInBackground({ userId: user.id, feature: 'semantic-retrieval', billedBy: 'google', model: EMBEDDING_MODEL, steps: { query: googleTokenUsage(EMBEDDING_MODEL, embedded.tokenCount) }, status: 'ok', startedAt });
+    recordUsageInBackground({ userId: user.id, feature: 'semantic-retrieval', billedBy: 'openrouter', model: EMBEDDING_MODEL, steps: { query: embeddingTokenUsage(embedded) }, status: 'ok', startedAt });
     const queryEmbedding = embedded.values;
     const { data, error } = await userClient.rpc('match_notes_semantic', {
       query_embedding: queryEmbedding,

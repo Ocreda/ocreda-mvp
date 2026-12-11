@@ -192,8 +192,8 @@ Deno.serve(async (req: Request) => {
   try {
     const { user, userClient } = await authenticateRequest(req);
     const body = await req.json() as ExperimentRequest;
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
+    const apiKey = Deno.env.get("OPENROUTER_API_KEY");
+    if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
 
     if (body.experiment === "q1_subset") {
       const entryText = typeof body.entry_text === "string"

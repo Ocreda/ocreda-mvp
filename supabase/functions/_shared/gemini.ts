@@ -133,7 +133,7 @@ export function sumTokenUsage(parts: TokenUsage[]): TokenUsage {
  * One answered call. A reply with no usage block still counts as a call, so a
  * request is never recorded as costing nothing when it did not.
  */
-function readUsage(raw: unknown, model: string, provider: unknown): TokenUsage {
+export function readUsage(raw: unknown, model: string, provider: unknown): TokenUsage {
   const usage = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
   const details = (key: string) => (usage[key] ?? {}) as Record<string, unknown>;

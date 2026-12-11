@@ -31,16 +31,10 @@ const MAX_FILES = 1_000;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 const LOCAL_TEXT_EXTENSIONS = new Set(['.txt', '.md', '.markdown', '.csv', '.json', '.xml']);
+// Read by the AI on the server. Word, PowerPoint, Excel and other office files
+// are not accepted: people save them as PDF first.
 const DOCUMENT_MIME_TYPES: Record<string, string> = {
   '.pdf': 'application/pdf',
-  '.doc': 'application/msword',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.odt': 'application/vnd.oasis.opendocument.text',
-  '.rtf': 'text/rtf',
-  '.ppt': 'application/vnd.ms-powerpoint',
-  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  '.xls': 'application/vnd.ms-excel',
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.bmp': 'image/bmp',
   '.jpeg': 'image/jpeg',
   '.jpg': 'image/jpeg',
@@ -139,11 +133,11 @@ export default function NoteImporter({
 
     if (unsupported.length > 0 || oversized.length > 0) {
       if (unsupported.length === 1 && oversized.length === 0) {
-        setSelectionError('This file type isn\'t supported yet.');
+        setSelectionError('This file type can\'t be imported. Save it as a PDF or a text file and import that instead.');
       } else if (oversized.length === 1 && unsupported.length === 0) {
         setSelectionError('This file is too large. Choose a file smaller than 10 MB.');
       } else {
-        setSelectionError('Some files could not be added. Use supported files smaller than 10 MB.');
+        setSelectionError('Some files could not be added. Use PDF, image or text files smaller than 10 MB.');
       }
     }
 
@@ -206,7 +200,7 @@ export default function NoteImporter({
         setSelectionError(
           failures.length === 1
             ? failures[0].reason
-            : `We couldn\'t process ${failures.length} documents. Please try them again separately.`
+            : `We couldn\'t read ${failures.length} files: ${failures.slice(0, 5).map((failure) => failure.fileName).join(', ')}${failures.length > 5 ? ', …' : ''}. The other files were added.`
         );
       }
     } finally {
@@ -322,7 +316,7 @@ export default function NoteImporter({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".txt,.md,.markdown,.csv,.json,.xml,.pdf,.doc,.docx,.odt,.rtf,.ppt,.pptx,.xls,.xlsx,.bmp,.jpg,.jpeg,.png,.webp"
+        accept=".txt,.md,.markdown,.csv,.json,.xml,.pdf,.bmp,.jpg,.jpeg,.png,.webp"
         multiple
         className="sr-only"
         onChange={(event) => { if (event.target.files) void addFiles(event.target.files); }}
@@ -373,7 +367,7 @@ export default function NoteImporter({
                 )}
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground sm:text-xs">TXT, MD, PDF, Word, Office, and note images</p>
+              <p className="text-[11px] text-muted-foreground sm:text-xs">TXT, MD, PDF, and note images</p>
             )}
           </div>
         </div>

@@ -50,7 +50,7 @@ type SpeechRecognitionLike = {
 const ORPHANS_MUSE = 'Orphans';
 const ORPHANS_DESCRIPTION = 'Notes waiting to be placed in a Domain.';
 const ORPHANS_MIGRATION_VERSION = 'v1';
-/** How long after Done a new note's full search starts, so pressing Done and leaving costs nothing. */
+/** How long after Done a new note's search starts, so pressing Done and leaving costs nothing. */
 const NEW_NOTE_SEARCH_DELAY_MS = 1000;
 const HOME_HISTORY_KEY = 'ocreda-home-view';
 const SAMPLE_EXIT_NOTICE = 'Back to your notes. Sample notes you wrote are kept with the samples.';
@@ -2117,10 +2117,6 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
   // Your notes and the shared ones together, for finding any note a search names.
   const lookupNotes = useMemo(() => (sharedNotes.length ? [...allNotes, ...sharedNotes] : allNotes), [allNotes, sharedNotes]);
   const retrievalInputsRef = useRef({ note, allNotes, lookupNotes, hasSearchableShared, domainName, goalText, aiMode, rawText });
-  // Only a note just written, searched after Done, has every note read. Any
-  // other search (opening a saved note, Find related notes, Try again) reads
-  // only the notes its embeddings pick.
-  const fullSearchRef = useRef(false);
   retrievalInputsRef.current = { note, allNotes, lookupNotes, hasSearchableShared, domainName, goalText, aiMode, rawText };
 
   useEffect(() => {
@@ -2179,10 +2175,12 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
         if (active) setRetrievalProgress(progress);
       };
       // One search for the whole note. In relevant mode the server splits it
-      // into its ideas and keeps up to three notes for each, reading every note
-      // once however many ideas there are.
+      // into its ideas, lets embeddings pick the closest notes for each, and
+      // has the AI read only those. Every search is filtered this way; the
+      // server still offers the full read (prefilter: false) for a later
+      // "search everything" option.
       const search = retrievalMode === 'relevant'
-        ? findRelevantNotes(searchedText, requestNote.id, onProgress, inputs.domainName ? { name: inputs.domainName, goal: inputs.goalText } : null, cancel.signal, { prefilter: !fullSearchRef.current })
+        ? findRelevantNotes(searchedText, requestNote.id, onProgress, inputs.domainName ? { name: inputs.domainName, goal: inputs.goalText } : null, cancel.signal, { prefilter: true })
         : findSimilarNotes(searchedText, requestNote.id, onProgress, inputs.allNotes);
       search
         .then((found) => {
@@ -2883,7 +2881,6 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       searchedNewNoteRef.current = true;
       newNoteSearchTimerRef.current = window.setTimeout(() => {
         newNoteSearchTimerRef.current = null;
-        fullSearchRef.current = true;
         requestReretrieval();
       }, NEW_NOTE_SEARCH_DELAY_MS);
     };

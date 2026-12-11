@@ -8,6 +8,7 @@ import {
 } from "./stage1.ts";
 import {
   buildEmbeddingRequest,
+  EMBEDDING_QUERY_INSTRUCTION,
   EMBEDDING_VERSION,
   prepareEmbeddingText,
 } from "./embeddings.ts";
@@ -156,16 +157,16 @@ Deno.test("embedding lifecycle is idempotent and retries only explicit states", 
   );
 });
 
-Deno.test("Gemini Embedding 2 uses documented retrieval prefixes without legacy task fields", () => {
+Deno.test("Qwen3 embeddings put an instruction before queries and embed notes as plain text", () => {
   assertEquals(
     prepareEmbeddingText("Find the Alaska idea", "RETRIEVAL_QUERY"),
-    "task: search result | query: Find the Alaska idea",
-    "Query embeddings need the asymmetric retrieval prefix",
+    `Instruct: ${EMBEDDING_QUERY_INSTRUCTION}\nQuery: Find the Alaska idea`,
+    "Query embeddings need the task instruction",
   );
   assertEquals(
-    prepareEmbeddingText("Complete source text", "RETRIEVAL_DOCUMENT", "Alaska"),
-    "title: Alaska | text: Complete source text",
-    "Document embeddings need the matching title/text structure",
+    prepareEmbeddingText("  Complete source text ", "RETRIEVAL_DOCUMENT", "Alaska"),
+    "Complete source text",
+    "Document embeddings are the note's own text",
   );
 
   const request = buildEmbeddingRequest(
@@ -173,13 +174,11 @@ Deno.test("Gemini Embedding 2 uses documented retrieval prefixes without legacy 
     "RETRIEVAL_DOCUMENT",
     "Alaska",
   ) as Record<string, unknown>;
-  assert(!("taskType" in request), "Embedding 2 must not receive taskType");
-  assert(!("title" in request), "Embedding 2 must not receive a legacy title field");
-  assert(!("outputDimensionality" in request), "Deprecated top-level config must not be used");
+  assert(!("taskType" in request), "The request must not carry a provider-specific task field");
   assertEquals(
-    request.embedContentConfig,
-    { outputDimensionality: 768, autoTruncate: false },
-    "Embedding requests must preserve full notes and return 768 dimensions",
+    { model: request.model, dimensions: request.dimensions, input: request.input },
+    { model: "qwen/qwen3-embedding-8b", dimensions: 768, input: "Complete source text" },
+    "Embedding requests go to Qwen3 Embedding 8B on OpenRouter at 768 dimensions",
   );
 });
 
