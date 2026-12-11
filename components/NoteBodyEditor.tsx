@@ -131,5 +131,5 @@ export const NoteBodyEditor = forwardRef<NoteBodyEditorHandle, {
     format: (kind) => { if (editor) applyNoteFormat(editor, kind); },
   }), [editor]);
 
-  return <EditorContent editor={editor} onClick={onClick} className={wrapperClassName} />;
+  return <EditorContent data-clarity-mask="True" editor={editor} onClick={onClick} className={wrapperClassName} />;
 });

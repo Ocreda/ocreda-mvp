@@ -117,7 +117,7 @@ export default function AuthPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
-          <input
+          <input data-clarity-mask="True"
             id="email"
             type="email"
             autoComplete="email"

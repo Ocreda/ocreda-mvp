@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Notice — Ocreda — changes in Beta 2.1</title>
+<meta name="description" content="Privacy Notice for Ocreda, operated by Ocreda, Inc.">
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --ink:#15171a; --ink-soft:#4b5259; --ink-faint:#767e87;
+  --rule:#e2e5e9; --rule-soft:#eef0f3;
+  --bg:#ffffff; --bg-soft:#f7f8fa; --accent:#1f5f4f; --accent-soft:#eaf2ef;
+  --warn-bg:#fdf6ec; --warn-rule:#e3c99a;
+  --max:46rem;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-size:16px; line-height:1.65; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:var(--max); margin:0 auto; padding:3.5rem 1.5rem 6rem}
+header.doc{border-bottom:2px solid var(--ink); padding-bottom:1.5rem; margin-bottom:2rem}
+.eyebrow{font-size:.75rem; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-faint); margin:0 0 .6rem}
+h1{font-size:2rem; line-height:1.2; margin:0 0 .5rem; letter-spacing:-.02em}
+.entity{margin:0 0 1rem; color:var(--ink-soft); font-size:1rem}
+.meta{display:flex; flex-wrap:wrap; gap:.5rem; margin:0}
+.pill{display:inline-block; font-size:.75rem; padding:.25rem .7rem; border-radius:999px;
+  background:var(--bg-soft); border:1px solid var(--rule); color:var(--ink-soft)}
+.pill.beta{background:var(--accent-soft); border-color:#c3ded4; color:var(--accent); font-weight:600}
+.summary-box{
+  background:var(--bg-soft); border:1px solid var(--rule); border-left:3px solid var(--accent);
+  border-radius:4px; padding:1.25rem 1.4rem; margin:0 0 2.5rem;
+}
+.summary-box h2{font-size:.75rem; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--accent); margin:0 0 .75rem; border:0; padding:0}
+.summary-box p{margin:0 0 .8rem; font-size:.95rem; color:var(--ink-soft)}
+.summary-box p:last-child{margin-bottom:0}
+.toolbar{display:flex; justify-content:flex-end; margin:0 0 .75rem}
+.toolbar button{font:inherit; font-size:.8rem; color:var(--ink-soft); background:none;
+  border:1px solid var(--rule); border-radius:4px; padding:.35rem .8rem; cursor:pointer}
+.toolbar button:hover{background:var(--bg-soft); color:var(--ink)}
+details.sec{border:1px solid var(--rule); border-radius:6px; margin:0 0 .6rem; overflow:hidden; background:var(--bg)}
+details.sec[open]{border-color:#cfd5dc}
+details.sec>summary{
+  list-style:none; cursor:pointer; padding:.95rem 1.1rem; display:flex; align-items:center; gap:.85rem;
+  background:var(--bg-soft); font-weight:600; font-size:1rem; color:var(--ink); user-select:none;
+}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary:hover{background:#f1f3f6}
+details.sec>summary:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+.num{flex:0 0 1.85rem; height:1.85rem; border-radius:50%; background:var(--accent-soft); color:var(--accent);
+  display:flex; align-items:center; justify-content:center; font-size:.8rem; font-weight:700}
+.stitle{flex:1}
+.chev{flex:0 0 auto; color:var(--ink-faint); font-size:1.1rem; transition:transform .18s ease}
+details.sec[open] .chev{transform:rotate(45deg)}
+.body{padding:1.1rem 1.4rem 1.5rem; border-top:1px solid var(--rule)}
+.body h3{font-size:1rem; margin:1.5rem 0 .5rem; color:var(--ink)}
+.body h3:first-child{margin-top:0}
+.body p{margin:0 0 .9rem; color:var(--ink-soft)}
+.body strong{color:var(--ink)}
+.body ul,.body ol{margin:0 0 .9rem; padding-left:1.3rem; color:var(--ink-soft)}
+.body li{margin-bottom:.35rem}
+.body table{width:100%; border-collapse:collapse; margin:0 0 1.1rem; font-size:.9rem}
+.body th{text-align:left; padding:.55rem .7rem; border-bottom:2px solid var(--rule);
+  font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-faint)}
+.body td{padding:.55rem .7rem; border-bottom:1px solid var(--rule-soft); vertical-align:top; color:var(--ink-soft)}
+.body td strong{color:var(--ink)}
+.body hr{border:0; border-top:1px solid var(--rule); margin:1.5rem 0}
+.body a{color:var(--accent)}
+.legalcaps{font-size:.88rem; letter-spacing:.005em}
+footer.doc{margin-top:3rem; padding-top:1.5rem; border-top:1px solid var(--rule);
+  font-size:.82rem; color:var(--ink-faint)}
+footer.doc p{margin:0 0 .5rem}
+.todo{background:var(--warn-bg); border:1px solid var(--warn-rule); border-radius:4px;
+  padding:.15rem .45rem; font-size:.85rem; color:#8a6417; font-weight:600}
+@media print{
+  .toolbar{display:none}
+  details.sec{border:0; page-break-inside:avoid}
+  details.sec>summary{background:none; padding-left:0}
+  .body{border:0; padding-left:0}
+  details.sec .body{display:block !important}
+}
+@media (max-width:640px){ .wrap{padding:2rem 1.1rem 4rem} h1{font-size:1.6rem} }
+
+/* Change marking */
+*{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+.add{background:#fff3b0 !important; box-shadow:inset 3px 0 0 #e0b400}
+p.add,li.add{padding:.15rem .4rem; border-radius:2px}
+tr.add td{background:#fff3b0}
+.del{background:#fde8e8 !important; color:#9b2c2c !important; text-decoration:line-through; box-shadow:inset 3px 0 0 #d9534f}
+p.del{padding:.15rem .4rem; border-radius:2px}
+.pill.add{border-color:#e0b400; color:var(--ink); box-shadow:none}
+.pill.del{border-color:#e7b3b3; box-shadow:none}
+ins{background:#fff3b0; text-decoration:none; padding:0 .1rem}
+del{background:#fde8e8; color:#9b2c2c; padding:0 .1rem}
+.changes{border:1px solid #e0b400; background:#fffbea; border-radius:4px; padding:1.1rem 1.3rem; margin:0 0 2.5rem; font-size:.92rem; color:var(--ink-soft)}
+.changes h2{font-size:.75rem; letter-spacing:.12em; text-transform:uppercase; color:#8a6417; margin:0 0 .6rem}
+.changes p{margin:0 0 .6rem} .changes ul{margin:0 0 .6rem; padding-left:1.2rem} .changes li{margin-bottom:.25rem}
+.changes .key span{padding:0 .3rem; border-radius:2px}
+@media print{
+  @page{margin:16mm 14mm}
+  body{font-size:11pt}
+  .wrap{max-width:none; padding:0}
+  details.sec{page-break-inside:auto; break-inside:auto}
+  details.sec>summary{break-after:avoid}
+  tr, li, p{break-inside:avoid}
+  .changes{break-inside:avoid}
+  .chev{display:none}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="doc">
+    <p class="eyebrow">Ocreda, Inc.</p>
+    <h1>Ocreda Privacy Notice</h1>
+    <p class="entity">Ocreda, Inc., a Delaware corporation</p>
+    <p class="meta">
+      <span class="pill beta">Beta &mdash; pre-release software</span>
+      <span class="pill del">Effective November 20, 2026</span>
+      <span class="pill add">Effective January 8, 2027</span>
+      <span class="pill del">Version Beta 2.0</span>
+      <span class="pill add">Version Beta 2.1</span>
+    </p>
+  </header>
+
+
+  <section class="changes" aria-label="What changed">
+    <h2>What changed in Beta 2.1 (effective January 8, 2027)</h2>
+    <p class="key">Key: <span class="add">highlighted</span> text is new; <span class="del">struck-through</span> text is removed.</p>
+    <ul>
+      <li><strong>The short version:</strong> says we record how the app is used and use Microsoft Clarity, with everything you write hidden.</li>
+      <li><strong>Section 3, What We Collect:</strong> adds usage events linked to your Account and Clarity session recordings.</li>
+      <li><strong>Section 4, How Your Notes Are Processed:</strong> adds Microsoft Corporation as a subprocessor.</li>
+      <li><strong>Section 5, Where Your Data Is:</strong> "All three of our subprocessors" becomes "All of our subprocessors".</li>
+      <li><strong>Section 6, Why We Use Your Data:</strong> "Improving the product" now describes account-linked usage events and recordings, replacing "aggregate, non-identifying".</li>
+      <li><strong>Section 11, How Long We Keep Data:</strong> adds retention for usage events and Clarity recordings, says closing your Account deletes usage events but not Clarity recordings, and narrows what Terms Section 8.4 is said to match.</li>
+      <li><strong>Section 12, Cookies:</strong> adds Clarity's analytics cookies, says they are not needed to run the Service, and replaces the statement that we use no analytics cookies or third-party trackers.</li>
+    </ul>
+  </section>
+
+  <section class="summary-box" aria-label="The short version">
+    <h2>The short version</h2>
+    <p>Ocreda stores the notes you write and reads them automatically so it can show you older notes while you write. To do that, it sends your note text to two US companies: Supabase, which hosts the database, and Anthropic, which runs the Claude AI model that identifies connections. No human at Ocreda reads your notes as a matter of course.</p>
+<p>We do not sell your notes. We do not use them to train AI models. We do not have advertising or data partners.</p>
+<p class="add">We record how you use the app (which features, when, and for how long) to see what is useful and improve it. We also use Microsoft Clarity, which records sessions with everything you write hidden: it sees clicks, scrolling, layout and the app&rsquo;s own buttons and labels, never your notes, your name, or your email.</p>
+<p>The beta is open to adults almost everywhere, but not in Europe or the UK. Everything is stored in the United States wherever you are.</p>
+<p>This is unreleased software. Keep your own copies of anything you care about.</p>
+<p>You can delete everything at any time by writing to hello@ocreda.com.</p>
+<p>The sections below give the full detail. Nothing in this summary overrides them.</p>
+
+  </section>
+
+  
+
+  <details class="sec" id="s1" open>
+  <summary><span class="num" aria-hidden="true">1</span><span class="stitle">Who We Are</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>Ocreda, Inc. is a Delaware corporation. We are the controller of the personal data described in this notice.</p>
+<p><strong>Ocreda, Inc.</strong><br />
+c/o Registered Agent<br />
+131 Continental Dr, Suite 305<br />
+Newark, DE 19713<br />
+United States</p>
+<p>Mail to this address reaches our registered agent and is for legal notices and government correspondence. For everything else, including privacy and deletion requests, email hello@ocreda.com.</p>
+<p>Privacy contact: <strong>hello@ocreda.com</strong></p>
+</div>
+</details><details class="sec" id="s2" open>
+  <summary><span class="num" aria-hidden="true">2</span><span class="stitle">Which Laws Apply, Honestly</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>We are an early-stage company running a small paid beta. Most United States privacy statutes, including the California Consumer Privacy Act, apply only to businesses above revenue or data-volume thresholds that <strong>we do not currently meet</strong>. We are not going to claim compliance with a list of statutes we have not been assessed against.</p>
+<p>Instead, we have chosen to extend the core rights those laws provide, set out in Section 9, to every beta tester as a matter of contract. Section 14 explains how to complain if we fall short.</p>
+<p>Two laws do apply to us regardless of size:</p>
+<ul>
+<li><strong>Section 5 of the FTC Act</strong>, which prohibits deceptive statements about data practices. This notice is written to be accurate rather than reassuring, and where the two conflict we have chosen accurate.</li>
+<li><strong>State breach notification laws</strong>, which apply based on where you live and govern what we must tell you if your data is exposed.</li>
+</ul>
+<p><strong>We do not offer the Service in the European Economic Area, the United Kingdom, or Switzerland.</strong> If you are located there, please do not sign up. We have not appointed an Article 27 representative or put Standard Contractual Clauses in place with our subprocessors, and rather than operate in Europe without those safeguards we have chosen not to operate there at all. We would rather say this plainly than claim a compliance posture we do not have. We intend to open Europe once that work is done.</p>
+<p><strong>Everywhere else, you are welcome.</strong> Your local consumer and privacy law may give you rights beyond those in Section 9. Where it does, those rights apply and nothing in this notice limits them.</p>
+</div>
+</details><details class="sec" id="s3" open>
+  <summary><span class="num" aria-hidden="true">3</span><span class="stitle">What We Collect</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p><strong>Information you give us</strong></p>
+<ul>
+<li>Your name</li>
+<li>Your email address</li>
+<li>Your password, stored only as a salted cryptographic hash; we never see the password itself</li>
+<li>The content of every note you write or upload, including whatever you choose to put in it</li>
+</ul>
+<p><strong>Information generated as you use the Service</strong></p>
+<ul>
+<li>Embeddings, which are numerical representations derived from your note text and used to find similar material</li>
+<li>Which notes the Service surfaced to you, and whether you opened, dismissed, or ignored each one</li>
+<li>Timestamps for notes, edits, and sessions</li>
+<li class="add">Usage events, linked to your Account: which features you use (for example, writing or opening a note, running a search, accepting or dismissing a suggestion, sharing), when, and how long you are actively using the app. These never include the text of your notes.</li>
+<li class="add">Session recordings made by Microsoft Clarity: clicks, taps, scrolling, mouse movement, the layout of the pages you visit, and device, browser and approximate location details. Everything you write or that identifies you is masked before it is recorded, so recordings do not contain your notes, note titles, domain names, suggestions drawn from your notes, chat, searches, your name, your email address, or your picture. The app&rsquo;s own interface text, such as buttons, menus and headings, is recorded. See Section 12.</li>
+<li>Basic technical logs: IP address, browser type, and error records, kept for security and debugging</li>
+</ul>
+<p><strong>What we do not collect</strong></p>
+<ul>
+<li>Full payment card or bank account numbers. Stripe processes payments and we never see or store your card number. We do see your billing country, the last four digits, and whether a payment succeeded.</li>
+<li>Government identifiers, biometrics, or precise location.</li>
+<li>Data from advertising networks, data brokers, or third-party trackers. We do not buy or receive personal data about you from anyone.</li>
+</ul>
+<p><strong>A note about what you put in your notes.</strong> You control what you write. If you put sensitive information into a note, that information is stored and processed exactly like any other note text, and it is transmitted to the subprocessors in Section 4. We do not scan for, detect, or specially protect sensitive categories of information inside note content, and you should not assume that we do. Section 3.3 of the Terms of Service lists what we recommend you keep out of the Service entirely.</p>
+</div>
+</details><details class="sec" id="s4" open>
+  <summary><span class="num" aria-hidden="true">4</span><span class="stitle">How Your Notes Are Processed</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>This is the section that matters most, so it is written plainly.</p>
+<p><strong>Your notes are read automatically.</strong> When you write a note, its full text is converted into an embedding and stored alongside the original text. When you write, the Service compares what you are writing against your existing notes and sends the most relevant excerpts, together with what you are currently writing, to an AI model so that it can describe how they connect.</p>
+<p><strong>This means your note text leaves our database and is transmitted to a third party.</strong> Specifically:</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Who</th>
+<th>What they receive</th>
+<th>What they do with it</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Supabase, Inc.</strong></td>
+<td>Your name, email, note text, embeddings, and interaction records</td>
+<td>Hosts our database, authentication, and storage</td>
+<td>United States</td>
+</tr>
+<tr class="even">
+<td><strong>Anthropic, PBC</strong></td>
+<td>Excerpts of your notes and the text you are currently writing</td>
+<td>Runs the Claude API that identifies and explains connections between notes</td>
+<td>United States</td>
+</tr>
+<tr class="odd">
+<td><strong>Stripe, Inc.</strong></td>
+<td>Your name, email, billing address, and payment details, which you enter directly with Stripe</td>
+<td>Processes subscription payments</td>
+<td>United States</td>
+</tr>
+<tr class="even add">
+<td><strong>Microsoft Corporation</strong></td>
+<td>Session recordings with everything you write masked: clicks, scrolling, mouse movement, page layout, the app&rsquo;s own interface text, and device and browser details. Not your notes, name, or email.</td>
+<td>Runs Microsoft Clarity, which shows us how the app is used so we can find what is confusing or broken. Microsoft also handles this data as described in the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</td>
+<td>United States</td>
+</tr>
+</tbody>
+</table>
+<p>This list is complete as of the Effective Date. If we add or change a subprocessor we will update this notice and email you before the change takes effect.</p>
+<p><strong>No human at Ocreda reads your notes in the ordinary course.</strong> We may access specific content only if you ask us to while resolving a support issue, or if access is strictly necessary to investigate a security incident or comply with a legal obligation. We keep an internal log of any such access.</p>
+<p><strong>Automated processing is still processing.</strong> We want to be clear that “no human reads it” is not the same as “we do not process it.” We process the full text of everything you write. That is how the product works.</p>
+</div>
+</details><details class="sec" id="s5" open>
+  <summary><span class="num" aria-hidden="true">5</span><span class="stitle">Where Your Data Is and International Transfers</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>All data is stored and processed in the <strong>United States</strong>. <del>All three of our</del> <ins>All of our</ins> subprocessors are United States companies operating United States infrastructure for this purpose.</p>
+<p><strong>This is true wherever you live.</strong> If you are in Canada, Latin America, Asia, Africa, Australia, or anywhere else we serve, your notes are transferred to and stored in the United States. United States law, including lawful government requests, applies to data held there. If that is not acceptable to you, do not use the Service.</p>
+<p>We do not offer the Service in the European Economic Area, the United Kingdom, or Switzerland, because we have not put the transfer safeguards those jurisdictions require in place. Section 5.2 of the Terms of Service says the same.</p>
+</div>
+</details><details class="sec" id="s6" open>
+  <summary><span class="num" aria-hidden="true">6</span><span class="stitle">Why We Use Your Data</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><table style="width:98%;">
+<colgroup>
+<col style="width: 29%" />
+<col style="width: 68%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Purpose</th>
+<th style="text-align: left;">What it involves</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Providing the Service</td>
+<td style="text-align: left;">Storing notes, generating embeddings, retrieving and surfacing related notes</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Personalizing retrieval for you</td>
+<td style="text-align: left;">Using your interaction signals to rank what gets surfaced to your Account</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Account management</td>
+<td style="text-align: left;">Authentication, password reset, service emails</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Security and integrity</td>
+<td style="text-align: left;">Detecting abuse, investigating incidents, keeping backups</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Improving the product</td>
+<td style="text-align: left;"><del>Aggregate, non-identifying usage measurements, and any feedback you volunteer</del><br><ins>Usage events linked to your Account (which features are used, how often, and for how long), session recordings with everything you write masked, and any feedback you volunteer</ins></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Legal compliance</td>
+<td style="text-align: left;">Responding to lawful requests and meeting record obligations</td>
+</tr>
+</tbody>
+</table>
+<p>We do not use your data for advertising, profiling for advertising purposes, credit or insurance decisions, or any automated decision that produces a legal or similarly significant effect about you.</p>
+</div>
+</details><details class="sec" id="s7" open>
+  <summary><span class="num" aria-hidden="true">7</span><span class="stitle">What We Will Never Do</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p><strong>We will never sell your personal data.</strong> Not for money, not for other valuable consideration, and not under any definition used in United States state privacy law.</p>
+<p><strong>We will never share or license your notes to a commercial partner.</strong> We have no such partners. If that were ever to change, we would ask for your affirmative opt-in consent first. We would not do it through a policy update.</p>
+<p><strong>We will never use your notes to train AI models.</strong> Not our own, and not anyone else’s. Our arrangements with our AI provider are on terms under which submitted content is not used for model training.</p>
+<p><strong>We do not show your notes to other users.</strong> Ocreda is single-user by design. Nothing you write is visible to another tester, and your data does not influence what any other tester sees.</p>
+<p><strong>What we do instead.</strong> We personalize retrieval within your own Account, using your interaction signals to rank your own notes for you. That is different from model training, and we describe it as what it is.</p>
+</div>
+</details><details class="sec" id="s8" open>
+  <summary><span class="num" aria-hidden="true">8</span><span class="stitle">Legal Basis and Consent</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>We process your data on two grounds:</p>
+<ul>
+<li><strong>To perform our agreement with you.</strong> Storing and retrieving your notes is the service you asked for.</li>
+<li><strong>With your consent.</strong> Your consent covers processing your note content through the AI subprocessor described in Section 4, which is presented to you at sign-up rather than buried here.</li>
+</ul>
+<p>You may withdraw consent at any time by closing your Account. Because the AI processing in Section 4 is how the product functions, withdrawing consent means the Service can no longer be provided to you, and your data will be deleted under Section 11.</p>
+</div>
+</details><details class="sec" id="s9" open>
+  <summary><span class="num" aria-hidden="true">9</span><span class="stitle">Your Rights</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>We extend the following rights to every beta tester, regardless of which state you live in:</p>
+<ul>
+<li><strong>Access.</strong> Get a copy of the personal data we hold about you.</li>
+<li><strong>Portability.</strong> Export your notes in a machine-readable format.</li>
+<li><strong>Correction.</strong> Fix inaccurate information.</li>
+<li><strong>Deletion.</strong> Have your Account and all associated content erased.</li>
+<li><strong>Object or restrict.</strong> Ask us to stop a particular processing activity, understanding that this may make the Service unusable.</li>
+<li><strong>Withdraw consent.</strong> As described in Section 8.</li>
+<li><strong>Non-retaliation.</strong> We will not degrade your access, delay your support, or treat you differently for exercising any of these rights.</li>
+</ul>
+<p><strong>How to exercise them.</strong> Email <strong>hello@ocreda.com</strong> with what you want. We will verify your identity by confirming control of your Account email address, and we will not ask you for additional identity documents.</p>
+<p><strong>How long we take.</strong> We will respond within <strong>thirty (30) days</strong>. If a request is unusually complex we may extend once by a further thirty days and will tell you why before the first period ends. There is no charge.</p>
+<p><strong>Authorized agents.</strong> You may use an agent, who must provide your written permission.</p>
+</div>
+</details><details class="sec" id="s10" open>
+  <summary><span class="num" aria-hidden="true">10</span><span class="stitle">Security</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>We protect your data with:</p>
+<ul>
+<li>Encryption in transit (TLS) and at rest</li>
+<li>Row-level security policies in our database, so that queries cannot return another tester’s rows</li>
+<li>Password hashing, so we never store your password</li>
+<li>Access controls limiting internal access to the minimum necessary, with access logged</li>
+<li>Encrypted backups</li>
+<li>Incident response procedures</li>
+</ul>
+<p><strong>What we are not claiming.</strong> We have not completed a third-party security audit, we do not hold SOC 2 or ISO 27001 certification, and we have not commissioned a penetration test. We are a small pre-release product and we would rather tell you that than imply a security posture we do not have. Section 3.3 of the Terms of Service reflects this.</p>
+<p><strong>If something goes wrong.</strong> If a breach affects your personal data, we will notify you by email <strong>without unreasonable delay and no later than thirty (30) days</strong> after we confirm it, and we will notify the relevant regulator where the law requires. Our notice will tell you what was exposed, when, what we have done, and what you should do.</p>
+</div>
+</details><details class="sec" id="s11" open>
+  <summary><span class="num" aria-hidden="true">11</span><span class="stitle">How Long We Keep Data</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><table style="width:98%;">
+<colgroup>
+<col style="width: 44%" />
+<col style="width: 53%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Data</th>
+<th style="text-align: left;">Retention</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Notes, embeddings, interaction records</td>
+<td style="text-align: left;">While your Account is open</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Account details (name, email)</td>
+<td style="text-align: left;">While your Account is open</td>
+</tr>
+<tr class="odd add">
+<td style="text-align: left;">Usage events</td>
+<td style="text-align: left;">While your Account is open</td>
+</tr>
+<tr class="even add">
+<td style="text-align: left;">Session recordings (Microsoft Clarity)</td>
+<td style="text-align: left;">Kept by Microsoft on Clarity&rsquo;s schedule, currently up to 30 days for recordings and up to 13 months for aggregate measurements. They are not linked to your Account, so closing it does not remove them early.</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Technical and security logs</td>
+<td style="text-align: left;">90 days</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Backups</td>
+<td style="text-align: left;">Rolling cycle, fully overwritten within 90 days</td>
+</tr>
+</tbody>
+</table>
+<p><strong>When you delete.</strong> Deleting a note removes it and its embedding from active systems immediately. Closing your Account removes all of your content, embeddings, interaction records<ins>, and usage events</ins> from active systems <strong>within thirty (30) days</strong>, and from backups <strong>within ninety (90) days</strong>, after which no copy remains. <ins>The one exception is Clarity session recordings: they are not linked to your Account, so they expire on the schedule in the table above.</ins></p>
+<p>These are the only retention periods that apply. Section 8.4 of the Terms of Service states the same <del>figures.</del> <ins>deletion periods for your content; the Clarity period above applies only to session recordings.</ins></p>
+<p><strong>One exception.</strong> If we are subject to a legal hold or an active law enforcement request, we may retain the specific data covered by it for as long as legally required. We will tell you if this affects your deletion request, unless we are legally prohibited from doing so.</p>
+</div>
+</details><details class="sec" id="s12" open>
+  <summary><span class="num" aria-hidden="true">12</span><span class="stitle">Cookies</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p><del>We use only what is needed to run the Service:</del> <ins>We use the following cookies and similar storage. The first two are needed to run the Service; the third is not:</ins></p>
+<ul>
+<li><strong>Essential cookies</strong>, which keep you signed in and protect against cross-site request forgery</li>
+<li><strong>Functional storage</strong>, which remembers interface preferences such as theme and layout</li>
+<li class="add"><strong>Analytics cookies from Microsoft Clarity</strong>, which tell Clarity that several pages belong to the same visit and the same browser, so a session can be recorded as one</li>
+</ul>
+<p class="del"><strong>We do not use advertising cookies, analytics cookies, third-party trackers, or pixels.</strong> There is no consent banner because there is nothing optional to consent to. If we ever add non-essential cookies, we will ask first.</p>
+<p class="add">Clarity runs for everyone who uses the Service; there is no consent banner. It masks everything you write, and your name, email and picture, before recording anything; it records the app&rsquo;s own interface text. Microsoft sets and reads its cookies under the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</p>
+<p class="add"><strong>We do not use advertising cookies or pixels.</strong> Our own usage events are stored in our database, not in cookies.</p>
+<p class="add">You can block Clarity with your browser&rsquo;s cookie or tracker settings, or a content blocker. The Service works the same without it.</p>
+<p>Essential cookies cannot be disabled without breaking sign-in. You can clear them through your browser at any time, which will sign you out.</p>
+</div>
+</details><details class="sec" id="s13" open>
+  <summary><span class="num" aria-hidden="true">13</span><span class="stitle">Marketing</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>During the beta, we send only service emails: account confirmation, password reset, security notices, changes to this notice, and occasional messages about the beta itself. You cannot unsubscribe from security and account notices while your Account is open, because they concern your data.</p>
+<p><strong>We do not send promotional email, we do not have a newsletter, and we do not share your email address with anyone for marketing purposes.</strong> If we later want to send you anything promotional, we will ask you to opt in first. To object at any time, write to hello@ocreda.com.</p>
+</div>
+</details><details class="sec" id="s14" open>
+  <summary><span class="num" aria-hidden="true">14</span><span class="stitle">Complaints</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>Come to us first at <strong>hello@ocreda.com</strong>. Tell us what went wrong and we will respond within thirty (30) days.</p>
+<p>If you are not satisfied, you may escalate to:</p>
+<ul>
+<li>The <strong>Attorney General of your state</strong>, if you are in the United States</li>
+<li>Your <strong>national data protection or consumer protection authority</strong>, if you are outside the United States</li>
+<li>The <strong>Federal Trade Commission</strong> at reportfraud.ftc.gov</li>
+<li>The <strong>California Privacy Protection Agency</strong>, if you are a California resident</li>
+</ul>
+<p>We will cooperate fully with any inquiry and will not require you to come to us first as a condition of contacting a regulator.</p>
+</div>
+</details><details class="sec" id="s15" open>
+  <summary><span class="num" aria-hidden="true">15</span><span class="stitle">Changes to This Notice</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><p>We review this notice at least every six months, and whenever we change how we handle data.</p>
+<p>For any change that materially affects your rights or how your data is used, we will give you at least <strong>thirty (30) days’</strong> notice by email and in the Service before it takes effect. Adding a subprocessor is a material change and will always be notified.</p>
+<p><strong>Changes are not retroactive.</strong> We will not use an update to authorize selling, licensing, or model-training uses of data you gave us under an earlier version. Getting new permission for a new use means asking you, not editing this page.</p>
+<p>The date at the top always reflects the current version. Previous versions are available on request.</p>
+</div>
+</details><details class="sec" id="s16" open>
+  <summary><span class="num" aria-hidden="true">16</span><span class="stitle">Contact</span><span class="chev" aria-hidden="true">+</span></summary>
+  <div class="body"><table style="width:97%;">
+<colgroup>
+<col style="width: 60%" />
+<col style="width: 37%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Purpose</th>
+<th style="text-align: left;">Contact</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Privacy questions, rights requests, deletion</td>
+<td style="text-align: left;">hello@ocreda.com</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">General questions, support, security reports</td>
+<td style="text-align: left;">hello@ocreda.com</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ocreda, Inc.</strong><br />
+c/o Registered Agent<br />
+131 Continental Dr, Suite 305<br />
+Newark, DE 19713<br />
+United States</p>
+<p>Mail to this address reaches our registered agent and is for legal notices and government correspondence. For everything else, including privacy and deletion requests, email hello@ocreda.com.</p>
+<p>© 2026 Ocreda, Inc. All rights reserved.</p>
+</div>
+</details>
+
+  <footer class="doc">
+    <p>&copy; 2026 Ocreda, Inc. All rights reserved.</p>
+    <p>This document renders in full when JavaScript is unavailable, and prints in full from any browser.</p>
+  </footer>
+</main>
+</body>
+</html>

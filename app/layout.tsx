@@ -26,8 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      {/* data-clarity-mask: Microsoft Clarity records no text from any page (see ClarityScript). */}
-      <body className={inter.className} data-clarity-mask="True">
+      <body className={inter.className}>
         <ThemeProvider>
           <AuthProvider>
             <SidebarProvider>

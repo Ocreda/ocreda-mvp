@@ -103,7 +103,7 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
         <div className="space-y-3 border-b border-[#ececef] px-5 py-3">
           <label className="flex items-center gap-2 rounded-md border border-[#dedede] px-3 py-2 focus-within:border-[#adc3ff]">
             <Search className="h-4 w-4 shrink-0 text-[#9a9aa3]" aria-hidden />
-            <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your notes" aria-label="Search your notes" className="w-full bg-transparent text-sm outline-none placeholder:text-[#9a9aa3]" />
+            <input data-clarity-mask="True" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your notes" aria-label="Search your notes" className="w-full bg-transparent text-sm outline-none placeholder:text-[#9a9aa3]" />
           </label>
           {domains.length > 1 && (
             <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Show notes from">
@@ -129,8 +129,8 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
                     <label className="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-[#f7f7f9]">
                       <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#477bea]" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-[#222]">{titleOf(note.raw_text)}</span>
-                        <span className="block truncate text-xs text-[#777]">{domainOf[note.id] ?? UNSORTED}</span>
+                        <span data-clarity-mask="True" className="block truncate text-sm font-medium text-[#222]">{titleOf(note.raw_text)}</span>
+                        <span data-clarity-mask="True" className="block truncate text-xs text-[#777]">{domainOf[note.id] ?? UNSORTED}</span>
                       </span>
                     </label>
                   </li>

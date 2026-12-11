@@ -109,7 +109,7 @@ function renderMarkdown(text: string) {
 function SourceChips({ sources, onChipClick }: { sources: SourceNote[]; onChipClick: (id: string) => void }) {
   if (!sources || sources.length === 0) return null;
   return (
-    <div className="mt-3 pt-3 border-t border-border/50">
+    <div data-clarity-mask="True" className="mt-3 pt-3 border-t border-border/50">
       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5">
         <BookOpen className="w-3 h-3" />
         Sources
@@ -209,7 +209,7 @@ export default function ConversationThread({
 
   return (
     <div className="flex flex-col">
-      <div className="space-y-4 pb-4">
+      <div data-clarity-mask="True" className="space-y-4 pb-4">
         {messages.map((msg) => (
           <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             {msg.role === 'assistant' && (
@@ -274,7 +274,7 @@ export default function ConversationThread({
       )}
 
       <div className="relative">
-        <textarea
+        <textarea data-clarity-mask="True"
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}

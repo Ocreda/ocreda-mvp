@@ -32,8 +32,6 @@ import { generateWithGemini, isRetryableGeminiError, modelForTier, readModelTier
  */
 
 
-const MAX_NOTES = 1000;
-
 const INSIGHT_SYSTEM_PROMPT =
   'You help a person act on their own past notes. You respond with a JSON object and nothing else.';
 const SECTION_SYSTEM_PROMPT =
@@ -119,7 +117,6 @@ export async function POST(request: Request) {
 
   const notes = (body && Array.isArray(body.notes) ? body.notes : [])
     .filter(isNoteLike)
-    .slice(0, MAX_NOTES)
     .map((note) => ({
       id: note.id,
       raw_text: note.raw_text,

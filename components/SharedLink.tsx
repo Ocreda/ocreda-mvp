@@ -30,9 +30,9 @@ function bodyOf(note: SharedNote): string {
 function Avatar({ name, url }: { name: string; url: string | null }) {
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" className="h-12 w-12 rounded-full object-cover" />;
+    return <img data-clarity-mask="True" src={url} alt="" className="h-12 w-12 rounded-full object-cover" />;
   }
-  return <div aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full bg-[#bd315c] text-lg font-medium text-white">{name.trim().charAt(0).toUpperCase() || '?'}</div>;
+  return <div data-clarity-mask="True" aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full bg-[#bd315c] text-lg font-medium text-white">{name.trim().charAt(0).toUpperCase() || '?'}</div>;
 }
 
 function NoteCard({ note }: { note: SharedNote }) {
@@ -40,7 +40,7 @@ function NoteCard({ note }: { note: SharedNote }) {
   const body = bodyOf(note);
   const long = body.length > 420;
   return (
-    <article className="rounded-xl border border-[#e6e7eb] bg-white p-5 shadow-sm">
+    <article data-clarity-mask="True" className="rounded-xl border border-[#e6e7eb] bg-white p-5 shadow-sm">
       <h3 className="text-base font-semibold text-[#222]">{note.title || 'Untitled note'}</h3>
       {body && <p className={`mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#555] ${long && !open ? 'line-clamp-6' : ''}`}>{previewNoteText(body)}</p>}
       {long && <button type="button" onClick={() => setOpen((value) => !value)} className="mt-2 text-sm font-medium text-[#477bea] hover:underline">{open ? 'Show less' : 'Read the whole note'}</button>}
@@ -50,7 +50,7 @@ function NoteCard({ note }: { note: SharedNote }) {
 
 function LockedNoteCard({ note }: { note: SharedNote }) {
   return (
-    <article className="rounded-xl border border-[#ececef] bg-[#f7f7f9] p-5" aria-label={`${note.title || 'Note'} (sign up to read)`}>
+    <article data-clarity-mask="True" className="rounded-xl border border-[#ececef] bg-[#f7f7f9] p-5" aria-label={`${note.title || 'Note'} (sign up to read)`}>
       <h3 className="flex items-center gap-2 text-base font-semibold text-[#9a9aa3]"><Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />{note.title || 'Untitled note'}</h3>
       <div aria-hidden className="mt-3 space-y-2">
         <div className="h-2.5 w-full rounded bg-[#e6e6ea]" />
@@ -156,7 +156,7 @@ export default function SharedLink({ token }: { token: string }) {
         <section className="flex items-center gap-4">
           <Avatar name={view.sharerName} url={view.sharerAvatarUrl} />
           <div>
-            <h1 className="text-xl font-semibold text-[#222] sm:text-2xl">{view.sharerName} shared {total} {noteWord} with you</h1>
+            <h1 data-clarity-mask="True" className="text-xl font-semibold text-[#222] sm:text-2xl">{view.sharerName} shared {total} {noteWord} with you</h1>
             <p className="mt-0.5 text-sm text-[#777]">From their notes on Ocreda</p>
           </div>
         </section>
@@ -170,14 +170,14 @@ export default function SharedLink({ token }: { token: string }) {
               </>
             ) : vault && vault.status !== 'newer' ? (
               <>
-                <p className="flex items-center gap-2 text-sm text-[#333]"><Check className="h-4 w-4 shrink-0 text-[#2e9a5b]" aria-hidden />{vault.status === 'current'
+                <p data-clarity-mask="True" className="flex items-center gap-2 text-sm text-[#333]"><Check className="h-4 w-4 shrink-0 text-[#2e9a5b]" aria-hidden />{vault.status === 'current'
                   ? <>These notes are in your “{vault.name}” vault, under Shared with me. Ocreda will bring them up while you write.</>
                   : <>Your “{vault.name}” vault already has a newer share from {view.sharerName}, so it stays as it is.</>}</p>
                 <Link href="/" className="mt-3 inline-block shrink-0 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] sm:mt-0">Open my notes</Link>
               </>
             ) : (
               <>
-                <p className="text-sm text-[#333]">{vault
+                <p data-clarity-mask="True" className="text-sm text-[#333]">{vault
                   ? <>{view.sharerName} shared again. Update your “{vault.name}” vault to their latest {noteWord}; the ones they took out leave it.</>
                   : <>Add these {noteWord} to your Ocreda, in a vault of {view.sharerName}’s own. They stay as {view.sharerName} wrote them, and show up alongside what you write.</>}</p>
                 <button type="button" disabled={copying} onClick={() => void addToMyNotes()} className="mt-3 inline-flex shrink-0 items-center gap-2 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] disabled:cursor-wait disabled:opacity-60 sm:mt-0">
@@ -218,7 +218,7 @@ export default function SharedLink({ token }: { token: string }) {
               </>
             )}
             <div className="mt-6 rounded-xl border border-[#cfdcff] bg-[#f3f6ff] p-6 text-center">
-              <h2 className="text-lg font-semibold text-[#222]">{locked.length > 0 ? `Read the other ${locked.length} ${locked.length === 1 ? 'note' : 'notes'} ${view.sharerName} shared` : `Keep ${view.sharerName}’s ${noteWord}`}</h2>
+              <h2 data-clarity-mask="True" className="text-lg font-semibold text-[#222]">{locked.length > 0 ? `Read the other ${locked.length} ${locked.length === 1 ? 'note' : 'notes'} ${view.sharerName} shared` : `Keep ${view.sharerName}’s ${noteWord}`}</h2>
               <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#555]">Sign up free to {locked.length > 0 ? 'read them all, ' : ''}add them to your own notes, and see how they connect to what you write.</p>
               <button type="button" onClick={signUp} className="mt-4 rounded-md bg-[#477bea] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#3d6ed7]">{locked.length > 0 ? `Show all ${total} notes` : 'Sign up free'}</button>
             </div>

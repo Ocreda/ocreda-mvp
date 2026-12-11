@@ -33,13 +33,13 @@ export default function LifeGoalForm({ initial, onSave, onSkip }: {
     }}>
       <div className="space-y-1.5">
         <label htmlFor={`${id}-goal`} className="block text-sm font-medium">What do you want in life?</label>
-        <textarea id={`${id}-goal`} className={fieldClass} rows={3} maxLength={LIFE_GOAL_MAX_LENGTH}
+        <textarea data-clarity-mask="True" id={`${id}-goal`} className={fieldClass} rows={3} maxLength={LIFE_GOAL_MAX_LENGTH}
           value={answers.goal} disabled={saving} placeholder="What are you working toward over the next few years?"
           onChange={(event) => { setAnswers({ ...answers, goal: event.target.value }); setStatus('idle'); }} />
       </div>
       <div className="space-y-1.5">
         <label htmlFor={`${id}-background`} className="block text-sm font-medium">What should Ocreda know about you?</label>
-        <textarea id={`${id}-background`} className={fieldClass} rows={3} maxLength={LIFE_BACKGROUND_MAX_LENGTH}
+        <textarea data-clarity-mask="True" id={`${id}-background`} className={fieldClass} rows={3} maxLength={LIFE_BACKGROUND_MAX_LENGTH}
           value={answers.background} disabled={saving} placeholder="Share any background that feels relevant to your goal."
           onChange={(event) => { setAnswers({ ...answers, background: event.target.value }); setStatus('idle'); }} />
       </div>

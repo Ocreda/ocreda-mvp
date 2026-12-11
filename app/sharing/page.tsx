@@ -160,8 +160,8 @@ export default function SharingPage() {
       <ul className="mt-3 space-y-1.5 border-t border-[#f0f0f3] pt-3">
         {notes.map((note) => (
           <li key={note.position} className="min-w-0">
-            <p className="truncate text-sm font-medium text-[#333]">{titleOf(note.rawText)}</p>
-            {previewOf(note.rawText) && <p className="mt-0.5 line-clamp-2 text-sm text-[#888]">{previewOf(note.rawText)}</p>}
+            <p data-clarity-mask="True" className="truncate text-sm font-medium text-[#333]">{titleOf(note.rawText)}</p>
+            {previewOf(note.rawText) && <p data-clarity-mask="True" className="mt-0.5 line-clamp-2 text-sm text-[#888]">{previewOf(note.rawText)}</p>}
           </li>
         ))}
       </ul>

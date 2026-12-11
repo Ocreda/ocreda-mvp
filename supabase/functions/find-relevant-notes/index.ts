@@ -5,6 +5,7 @@ import {
   corsHeaders,
   emptyTokenUsage,
   generateWithGeminiResult,
+  googleTokenUsage,
   isRetryableGeminiError,
   modelForTier,
   readModelTier,
@@ -13,6 +14,7 @@ import {
   type TokenUsage,
 } from "../_shared/gemini.ts";
 import { recordUsageInBackground, type UsageStatus } from "../_shared/usage.ts";
+import { EMBEDDING_MODEL, generateSemanticEmbeddingResult } from "../_shared/embeddings.ts";
 import { noteWhyPrompt, readNoteWhy, runNoteWhyExperiment } from "../_shared/note-why-experiment.ts";
 import {
   findDraftSections,
@@ -39,7 +41,26 @@ import {
   type RetrievalPurpose,
 } from "../_shared/relevance.ts";
 
-const MAX_NOTES = 1000;
+/** Supabase returns at most this many rows per request; reads page through it. */
+const PAGE_SIZE = 1000;
+
+type PageResult = { data: unknown[] | null; error: { message: string; code?: string } | null };
+
+/**
+ * Every row a query matches, read a page at a time. One request alone stops at
+ * 1000 rows, which left everything past a person's newest 1000 notes out of
+ * the search. `page` must build a fresh query each call and order it by a
+ * unique key, or pages can skip or repeat rows.
+ */
+async function readAllPages(page: (from: number, to: number) => PromiseLike<PageResult>): Promise<PageResult> {
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) return { data: rows, error: null };
+  }
+}
 
 /**
  * The combined "Summary of related notes" is switched off: the insight card
@@ -71,6 +92,128 @@ const INSIGHT_SYSTEM_PROMPT =
 const SUMMARY_TOKEN_BUDGET = 3000;
 
 const BASE_NOTE_COLUMNS = "id, raw_text, summary, created_at";
+
+/**
+ * The embedding pre-filter, used when a saved note is opened: each idea in the
+ * draft is embedded and only its closest notes go to the agents, instead of
+ * every note. Notes saved since their embedding was last made are not found by
+ * it, so the newest of those are read as well, up to PREFILTER_UNEMBEDDED.
+ */
+const PREFILTER_PER_IDEA = 15;
+const PREFILTER_MAX_NOTES = 60;
+const PREFILTER_MIN_PER_IDEA = 5;
+const PREFILTER_UNEMBEDDED = 30;
+/** Read when the embeddings cannot be made at all, so the search still finds something. */
+const PREFILTER_FALLBACK_NOTES = 60;
+
+type SupabaseClient = ReturnType<typeof createClient>;
+
+/**
+ * What one person may spend on AI in a day (UTC), in US dollars, across every
+ * feature recorded in ai_usage. Past it, searches are refused until the next
+ * UTC day. The AI_DAILY_LIMIT_USD secret overrides it.
+ */
+const DEFAULT_DAILY_LIMIT_USD = 5;
+const DAILY_LIMIT_MESSAGE = "You've reached today's limit for finding related notes. It resets tomorrow.";
+
+function dailyLimitUsd(): number {
+  const configured = Number(Deno.env.get("AI_DAILY_LIMIT_USD"));
+  return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_DAILY_LIMIT_USD;
+}
+
+/**
+ * What the person has spent on AI since midnight UTC. ai_usage is readable
+ * only with the service role. Null when it cannot be read: a broken check
+ * lets the search through rather than locking everyone out.
+ */
+async function spentTodayUsd(userId: string): Promise<number | null> {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return null;
+  const service = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const startOfDay = new Date();
+  startOfDay.setUTCHours(0, 0, 0, 0);
+  const { data, error } = await readAllPages((from, to) =>
+    service
+      .from("ai_usage")
+      .select("cost_usd")
+      .eq("user_id", userId)
+      .gte("created_at", startOfDay.toISOString())
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to)
+  );
+  if (error) {
+    console.error("find-relevant-notes could not read today's spending:", error.message);
+    return null;
+  }
+  return ((data ?? []) as Array<{ cost_usd: number | string | null }>)
+    .reduce((total, row) => total + (Number(row.cost_usd) || 0), 0);
+}
+
+/**
+ * The notes the agents read in a pre-filtered search: for each idea, its
+ * closest notes by embedding; plus the newest notes that have no embedding yet.
+ * `notes` is every note the search may read, so nothing outside it is returned.
+ */
+async function preFilterNotes(
+  supabase: SupabaseClient,
+  sections: DraftSection[],
+  notes: NoteLike[],
+  samples: boolean,
+  geminiKey: string | undefined,
+  usage: TokenUsage,
+): Promise<NoteLike[]> {
+  const byId = new Map(notes.map((note) => [note.id, note]));
+  const picked = new Set<string>();
+  const ideas = sections.map((section) => section.text.trim()).filter(Boolean);
+  // Many ideas share the budget, so a draft split into many parts still reads about 60 notes.
+  const perIdea = Math.max(PREFILTER_MIN_PER_IDEA, Math.min(PREFILTER_PER_IDEA, Math.ceil(PREFILTER_MAX_NOTES / Math.max(1, ideas.length))));
+  try {
+    if (!geminiKey) throw new Error("GEMINI_API_KEY is not configured");
+    const matches = await Promise.all(ideas.map(async (idea) => {
+      const embedded = await generateSemanticEmbeddingResult(idea, geminiKey, "RETRIEVAL_QUERY");
+      addTokenUsage(usage, googleTokenUsage(EMBEDDING_MODEL, embedded.tokenCount));
+      const { data, error } = await supabase.rpc("match_notes_semantic", {
+        query_embedding: embedded.values,
+        // Room for the draft note itself and any of its near copies, which are skipped below.
+        candidate_limit: Math.min(60, perIdea + 5),
+        similarity_floor: 0,
+        duplicate_threshold: 0.95,
+        include_samples: samples,
+      });
+      if (error) throw error;
+      return ((data ?? []) as Array<{ note_id: string; raw_rank: number }>)
+        .sort((a, b) => Number(a.raw_rank) - Number(b.raw_rank))
+        .map((row) => row.note_id)
+        .filter((id) => byId.has(id))
+        .slice(0, perIdea);
+    }));
+    matches.flat().forEach((id) => picked.add(id));
+  } catch (error) {
+    // Without embeddings, read the newest notes rather than every note: a
+    // broken pre-filter must never turn into the cost of a full search.
+    console.error("find-relevant-notes pre-filter failed:", errorMessage(error));
+    notes.slice(0, PREFILTER_FALLBACK_NOTES).forEach((note) => picked.add(note.id));
+  }
+
+  // The newest notes still waiting for an embedding, so a note saved a moment ago can be found.
+  const { data: waiting, error: waitingError } = await supabase
+    .from("notes")
+    .select("id")
+    .eq("is_sample", samples)
+    .neq("embedding_status", "ready")
+    .order("created_at", { ascending: false })
+    .limit(PREFILTER_UNEMBEDDED * 2);
+  if (waitingError) console.error("find-relevant-notes could not read notes awaiting embeddings:", waitingError.message);
+  ((waiting ?? []) as Array<{ id: string }>)
+    .filter(({ id }) => byId.has(id))
+    .slice(0, PREFILTER_UNEMBEDDED)
+    .forEach(({ id }) => picked.add(id));
+
+  // In the order of `notes` (own first, newest first), as the agents would have read them.
+  return notes.filter((note) => picked.has(note.id));
+}
 
 /** The same test lib/notes-api.ts uses to detect a notes table without the category column. */
 function isMissingCategoryColumn(error: { message?: string; code?: string }): boolean {
@@ -244,10 +387,8 @@ function json(body: unknown, status = 200): Response {
  */
 async function loadSharedNotes(
   supabase: ReturnType<typeof createClient>,
-  limit: number,
   excludeNoteId: string | null,
 ): Promise<NoteLike[]> {
-  if (limit <= 0) return [];
   const { data: vaults, error: vaultsError } = await supabase
     .from("vaults")
     .select("id, name")
@@ -257,14 +398,17 @@ async function loadSharedNotes(
     return [];
   }
   const names = new Map((vaults as Array<{ id: string; name: string }>).map((vault) => [vault.id, vault.name]));
-  let query = supabase
-    .from("notes")
-    .select(`${BASE_NOTE_COLUMNS}, vault_id`)
-    .in("vault_id", Array.from(names.keys()))
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (excludeNoteId) query = query.neq("id", excludeNoteId);
-  const { data, error } = await query;
+  const { data, error } = await readAllPages((from, to) => {
+    let query = supabase
+      .from("notes")
+      .select(`${BASE_NOTE_COLUMNS}, vault_id`)
+      .in("vault_id", Array.from(names.keys()))
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+    if (excludeNoteId) query = query.neq("id", excludeNoteId);
+    return query;
+  });
   if (error) {
     console.error("find-relevant-notes could not read shared notes:", error.message);
     return [];
@@ -304,6 +448,9 @@ Deno.serve(async (req: Request) => {
     const goalContext = readGoalContext(body?.domain);
     // The sample notes and the person's own are never searched together.
     const samples = body?.samples === true;
+    // A saved note opened to read: only the notes the embeddings pick are read.
+    // A note just written is searched in full.
+    const prefilter = body?.prefilter === true;
     const tier = readModelTier(body?.model_tier);
     const model = modelForTier(tier);
 
@@ -314,7 +461,15 @@ Deno.serve(async (req: Request) => {
     const apiKey = Deno.env.get("OPENROUTER_API_KEY");
     if (!apiKey) return json({ error: "Relevance search is not configured." }, 500);
 
-    const loadNotes = (columns: string) => {
+    // Checked before any model call, so a refused search costs nothing.
+    const spent = await spentTodayUsd(userId);
+    if (spent !== null && spent >= dailyLimitUsd()) {
+      console.log(JSON.stringify({ event: "find_relevant_notes_daily_limit", spent_usd: Number(spent.toFixed(4)) }));
+      return json({ error: DAILY_LIMIT_MESSAGE, code: "daily_limit" }, 429);
+    }
+
+    // Every one of the person's notes is searched, however many they have.
+    const loadNotes = (columns: string) => readAllPages((from, to) => {
       let query = supabase
         .from("notes")
         .select(columns)
@@ -322,10 +477,11 @@ Deno.serve(async (req: Request) => {
         .eq("is_sample", samples)
         .is("vault_id", null)
         .order("created_at", { ascending: false })
-        .limit(MAX_NOTES);
+        .order("id", { ascending: false })
+        .range(from, to);
       if (excludeNoteId) query = query.neq("id", excludeNoteId);
       return query;
-    };
+    });
 
     // The rebuilt notes table (20260723080000_rebuild_as_second_brain.sql) has
     // no category column, so fall back without it, as lib/notes-api.ts does.
@@ -345,10 +501,9 @@ Deno.serve(async (req: Request) => {
     if (loaded.error) throw new Error(`Loading notes failed: ${loaded.error.message}`);
 
     const ownNotes = (loaded.data ?? []) as unknown as NoteLike[];
-    // Your own notes come first and are always searched. Notes others shared
-    // with you fill what is left of the budget, newest first, from the vaults
-    // used in retrieval, so a large vault never pushes your own notes out.
-    const sharedNotes = samples ? [] : await loadSharedNotes(supabase, MAX_NOTES - ownNotes.length, excludeNoteId);
+    // Your own notes first, then every note others shared with you from the
+    // vaults used in retrieval, newest first.
+    const sharedNotes = samples ? [] : await loadSharedNotes(supabase, excludeNoteId);
     const notes = [...ownNotes, ...sharedNotes];
     if (notes.length === 0) {
       return json({
@@ -360,7 +515,7 @@ Deno.serve(async (req: Request) => {
     const history = await historyLoad;
     const startedAt = Date.now();
     // Kept per step so the admin page can show where a search's cost went.
-    const usage = { split: emptyTokenUsage(), agents: emptyTokenUsage(), insight: emptyTokenUsage(), summary: emptyTokenUsage(), why: emptyTokenUsage() };
+    const usage = { split: emptyTokenUsage(), prefilter: emptyTokenUsage(), agents: emptyTokenUsage(), insight: emptyTokenUsage(), summary: emptyTokenUsage(), why: emptyTokenUsage() };
     let experiment = false;
     // Logged and recorded once, however the search ends, including when the
     // person leaves the note: the calls made before that were still paid for.
@@ -409,6 +564,9 @@ Deno.serve(async (req: Request) => {
       notes,
       history,
       draftNoteId: excludeNoteId,
+      ...(prefilter
+        ? { selectNotes: (sections: DraftSection[]) => preFilterNotes(supabase, sections, notes, samples, Deno.env.get("GEMINI_API_KEY"), usage.prefilter) }
+        : {}),
       goal: goalContext.goal,
       agentCount: DEFAULT_AGENT_COUNT,
       concurrency: DEFAULT_AGENT_CONCURRENCY,
@@ -470,7 +628,7 @@ Deno.serve(async (req: Request) => {
               signal: req.signal,
             }),
           });
-          if (outcome.notesSearched === 0) {
+          if (outcome.notesSearched === 0 && outcome.notesTotal > 0) {
             settle("failed");
             return json({ error: "Relevance search is unavailable right now. Please try again." }, 502);
           }
@@ -526,11 +684,12 @@ Deno.serve(async (req: Request) => {
       settle(error instanceof SearchCancelledError ? "cancelled" : "failed");
       throw error;
     }
-    settle(outcome.notesSearched === 0 ? "failed" : "ok");
+    const allAgentsFailed = outcome.notesSearched === 0 && outcome.notesTotal > 0;
+    settle(allAgentsFailed ? "failed" : "ok");
 
     // Every agent failed: report an outage rather than an empty result set,
     // which would read as "nothing in your notes is related".
-    if (outcome.notesSearched === 0) {
+    if (allAgentsFailed) {
       return json({ error: "Relevance search is unavailable right now. Please try again." }, 502);
     }
     return json(searchResponseFields(outcome));

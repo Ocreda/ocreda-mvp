@@ -197,9 +197,9 @@ export default function ProfilePage() {
                 <div className="w-20 h-20 rounded-full overflow-hidden bg-primary/10 flex items-center justify-center ring-2 ring-border">
                   {profile.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={profile.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
+                    <img data-clarity-mask="True" src={profile.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-2xl font-bold text-primary select-none">{initials}</span>
+                    <span data-clarity-mask="True" className="text-2xl font-bold text-primary select-none">{initials}</span>
                   )}
                 </div>
                 <button
@@ -223,7 +223,7 @@ export default function ProfilePage() {
                 <div className="mb-3">
                   <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">Full Name</label>
                   <div className="flex items-center gap-2">
-                    <input
+                    <input data-clarity-mask="True"
                       value={editName}
                       onChange={(e) => { setEditName(e.target.value); setNameDirty(e.target.value !== profile.full_name); }}
                       placeholder="Your name"
@@ -250,7 +250,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1.5">Email</label>
-                  <p className="text-sm text-muted-foreground bg-muted/50 px-3 py-2 rounded-lg border border-border/50 truncate">{user.email}</p>
+                  <p data-clarity-mask="True" className="text-sm text-muted-foreground bg-muted/50 px-3 py-2 rounded-lg border border-border/50 truncate">{user.email}</p>
                 </div>
 
                 {avatarError && <p className="text-xs text-destructive mt-2">{avatarError}</p>}

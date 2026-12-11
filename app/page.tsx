@@ -12,7 +12,7 @@ import NoteImporter, { ImportDomainDraft, ImportNoteDraft } from '@/components/N
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/lib/auth-context';
-import { createNote, deleteNote, findRelevantNotes, findSimilarNotes, getNotes, importNotes, MIN_RELEVANCE_DRAFT_CHARS, processNote, updateNote } from '@/lib/notes-api';
+import { createNote, DailyLimitError, deleteNote, findRelevantNotes, findSimilarNotes, getNotes, importNotes, MIN_RELEVANCE_DRAFT_CHARS, updateNote } from '@/lib/notes-api';
 import { addMissingDomains, assignNotesToDomain, deleteDomain, DomainState, loadDomains, saveDomain, setDomainPinned, uploadBrowserDomains } from '@/lib/domains-api';
 import { supabase } from '@/lib/supabase';
 import { prepareImportedNoteText } from '@/lib/import-note-content';
@@ -50,6 +50,8 @@ type SpeechRecognitionLike = {
 const ORPHANS_MUSE = 'Orphans';
 const ORPHANS_DESCRIPTION = 'Notes waiting to be placed in a Domain.';
 const ORPHANS_MIGRATION_VERSION = 'v1';
+/** How long after Done a new note's full search starts, so pressing Done and leaving costs nothing. */
+const NEW_NOTE_SEARCH_DELAY_MS = 1000;
 const HOME_HISTORY_KEY = 'ocreda-home-view';
 const SAMPLE_EXIT_NOTICE = 'Back to your notes. Sample notes you wrote are kept with the samples.';
 
@@ -760,7 +762,6 @@ export default function OcredaHome() {
         setError(safeErrorMessage(err, 'The note was saved, but not its Domain.'));
       }
       setNotes((current) => [{ ...created, category: savedCategory }, ...current]);
-      if (savedCategory && !isOrphans) processNote(created.id).catch(() => {});
       // Still the note on screen: it carries on there under its saved id.
       if (newNoteRef.current?.draft.id === draft.id) {
         setNewNote((current) => current?.draft.id === draft.id ? { ...current, createdId: created.id } : current);
@@ -811,10 +812,6 @@ export default function OcredaHome() {
     try {
       await assignNotesToDomain(requireUserId(), sampleMode, moving.map((note) => note.id), nextCategory);
       showMuseAssignments(moving.map((note) => note.id), nextCategory);
-      // Notes leaving Orphans are processed now that they have a Domain, one after another in the background.
-      const isOrphans = (value: string | null | undefined) => cleanCategory(value)?.toLowerCase() === ORPHANS_MUSE.toLowerCase();
-      const leavingOrphans = isOrphans(nextCategory) ? [] : moving.filter((note) => isOrphans(note.category));
-      if (leavingOrphans.length) void (async () => { for (const note of leavingOrphans) await processNote(note.id).catch(() => {}); })();
       return true;
     } catch (err) {
       setError(safeErrorMessage(err, moving.length === 1 ? 'Unable to change this note’s Domain.' : `Unable to move these ${moving.length} notes.`));
@@ -1066,7 +1063,7 @@ function Avatar({ email, onOpenImport }: { email: string; onOpenImport: () => vo
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Open account menu" className="flex h-9 w-9 items-center justify-center rounded-full bg-[#bd315c] text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] focus-visible:ring-offset-2 sm:h-10 sm:w-10">{(email[0] || 'U').toUpperCase()}</button>
+        <button data-clarity-mask="True" type="button" aria-label="Open account menu" className="flex h-9 w-9 items-center justify-center rounded-full bg-[#bd315c] text-sm font-medium text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] focus-visible:ring-offset-2 sm:h-10 sm:w-10">{(email[0] || 'U').toUpperCase()}</button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={10} className="w-48 rounded-xl border-[#e6e7eb] bg-white p-1.5 text-[#252525] shadow-lg">
         <DropdownMenuItem asChild className={menuItemClassName}>
@@ -1124,7 +1121,7 @@ function EmptyWorkspace({ displayName, userEmail, existingDomains, onAddNote, on
       <div className="flex flex-none flex-col items-center justify-start py-5 sm:py-7 md:min-h-0 md:flex-1 md:justify-center">
       <div className="mx-auto w-full max-w-[920px]">
         <div className="text-center">
-          <h1 className="flex items-center justify-center gap-3 text-[28px] font-medium tracking-[-0.02em] sm:text-[36px]"><OcredaMark className="h-9 w-9 sm:h-10 sm:w-10" /> Welcome to Ocreda, {displayName || 'you'}</h1>
+          <h1 data-clarity-mask="True" className="flex items-center justify-center gap-3 text-[28px] font-medium tracking-[-0.02em] sm:text-[36px]"><OcredaMark className="h-9 w-9 sm:h-10 sm:w-10" /> Welcome to Ocreda, {displayName || 'you'}</h1>
           <p className="mt-2 text-base text-[#777] sm:text-lg">Let your knowledge proactively come to you without asking</p>
         </div>
         {onTrySamples && <>
@@ -1236,7 +1233,7 @@ function HomeBarSheet({ kind, recentNotes = [], muses, notes, notesByMuse, pinne
     return (
     <button type="button" onClick={() => (selecting ? togglePicked(note.id) : onOpenNote(note))} {...(selecting ? { 'aria-pressed': isPicked } : {})} className={`flex w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${isPicked ? 'bg-[#edf3ff]' : ''}`}>
       {selecting && <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${isPicked ? 'border-[#477bea] bg-[#477bea] text-white' : 'border-[#c9c9cf] bg-white'}`}>{isPicked && <Check className="h-3.5 w-3.5" />}</span>}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span data-clarity-mask="True" className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="flex min-w-0 items-baseline gap-3"><span className="min-w-0 flex-1 truncate text-sm font-medium text-[#222]">{noteLabel(note)}</span><span className="shrink-0 text-xs text-[#999]">{shortNoteDate(note.created_at)}</span></span>
       <span className="truncate text-xs text-[#8d8d92]">{cleanCategory(note.category) || ORPHANS_MUSE}{notePreview(note) && notePreview(note) !== noteLabel(note) ? ` · ${notePreview(note)}` : ''}</span>
       </span>
@@ -1265,7 +1262,7 @@ function HomeBarSheet({ kind, recentNotes = [], muses, notes, notesByMuse, pinne
                 <button type="button" onClick={() => onOpenMuse(muse.title)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]">
                   <Layers3 className="h-4 w-4 shrink-0 text-[#477bea]" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-[#222]">{muse.title}</span>
+                    <span data-clarity-mask="True" className="block truncate text-sm font-medium text-[#222]">{muse.title}</span>
                     <span className="block truncate text-xs text-[#8d8d92]">{count} {count === 1 ? 'note' : 'notes'}{last ? ` · last used ${shortNoteDate(last)}` : ''}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-[#bbb]" />
@@ -1290,7 +1287,7 @@ function HomeBarSheet({ kind, recentNotes = [], muses, notes, notesByMuse, pinne
             {onShareNotes && <button type="button" disabled={busy || !picked.length} onClick={() => void onShareNotes(picked)} className="flex h-9 items-center gap-1.5 rounded-md border border-[#e0e0e0] bg-white px-3 text-sm text-[#477bea] hover:border-[#adc3ff] disabled:opacity-50"><Share2 className="h-4 w-4" aria-hidden />Share</button>}
             <select aria-label="Move selected notes to a Domain" value="" disabled={busy || !picked.length} onChange={(event) => void moveSelected(event.target.value)} className="h-9 max-w-[180px] rounded-md border border-[#e0e0e0] bg-white px-2 text-sm text-[#477bea] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] disabled:opacity-50">
               <option value="">{busy ? 'Moving…' : 'Move to…'}</option>
-              {realDomains.map((muse) => <option key={muse.title} value={muse.title}>{muse.title}</option>)}
+              {realDomains.map((muse) => <option data-clarity-mask="True" key={muse.title} value={muse.title}>{muse.title}</option>)}
             </select>
             <button type="button" onClick={stopSelecting} className="h-9 rounded-md px-3 text-sm text-[#555] hover:bg-[#f4f4f4]">Cancel</button>
           </span>
@@ -1360,7 +1357,7 @@ function CortexHome({ vaults, onOpenVault, onToggleVaultRetrieval, onRemoveVault
             <h2 id="home-pinned" className="mb-3 text-xs font-semibold uppercase tracking-[0.04em] text-[#55555b]">Pinned</h2>
             {pinnedMuses.length ? <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 md:pb-0">
               {pinnedMuses.map((muse) => { const count = (notesByMuse.get(muse.title) ?? []).length; return <button key={muse.title} type="button" onClick={() => onOpenMuse(muse.title)} aria-label={`Open ${muse.title} Domain`} title={muse.description || undefined} className="flex h-[96px] w-[190px] shrink-0 snap-start flex-col justify-between rounded-[14px] border border-[#e4e4e7] bg-white p-4 text-left transition hover:border-[#adc3ff] hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] md:w-auto">
-                <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-[#1d1d1f]">{muse.title}</span>
+                <span data-clarity-mask="True" className="line-clamp-2 text-[15px] font-semibold leading-snug text-[#1d1d1f]">{muse.title}</span>
                 <span className="text-xs text-[#77777c]">{count} {count === 1 ? 'note' : 'notes'}</span>
               </button>; })}
             </div> : <p className="text-sm text-[#8d8d92]">Pin Domains from <button type="button" onClick={() => setBarSheet('domains')} className="text-[#477bea] hover:text-[#315fc5]">All domains</button> to keep them here.</p>}
@@ -1396,13 +1393,13 @@ function ProjectPagesGrid({ project, onBack, onAddPage, onOpenPage, onEdit, onDe
     <header className="relative flex h-14 shrink-0 items-center px-1 text-white sm:px-2">
       <button type="button" onClick={onBack} aria-label="Close project" title="Close project" className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10"><X className="h-6 w-6" /></button>
       <button type="button" onClick={onAddPage} aria-label="Add page" title="Add page" className="ml-2 flex h-8 w-24 items-center justify-center rounded-md bg-[#477bea] hover:bg-[#3d6ed7]"><Plus className="h-5 w-5" /></button>
-      <h1 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-sm text-white/80">{project.title}</h1>
+      <h1 data-clarity-mask="True" className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-sm text-white/80">{project.title}</h1>
       <div className="relative ml-auto"><button type="button" onClick={() => setMenuOpen((open) => !open)} aria-label="Project options" className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-white/10"><MoreHorizontal className="h-5 w-5" /></button>{menuOpen && <div className="absolute right-0 top-11 z-20 w-40 overflow-hidden rounded-lg border border-[#ddd] bg-white py-1 text-sm text-[#222] shadow-xl"><button type="button" onClick={() => { setMenuOpen(false); onEdit(); }} className="block w-full px-4 py-2.5 text-left hover:bg-[#f5f5f5]">Edit project</button><button type="button" onClick={() => { setMenuOpen(false); onDelete(); }} className="block w-full px-4 py-2.5 text-left text-red-600 hover:bg-red-50">Delete project</button></div>}</div>
     </header>
     <main className="min-h-0 flex-1 overflow-y-auto rounded-2xl bg-white px-6 py-12 shadow-2xl sm:px-12 lg:px-20">
       {project.description && <p className="mx-auto mb-12 max-w-4xl text-center text-sm leading-relaxed text-[#888]">{project.description}</p>}
       <div className="mx-auto grid max-w-[1350px] grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {project.pages.map((page) => <button key={page.id} type="button" onClick={() => onOpenPage(page)} title={page.title || undefined} className="flex h-[300px] flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white p-6 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff]"><strong className="line-clamp-2 shrink-0 text-base leading-snug">{page.title}</strong><span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-[7] whitespace-pre-wrap text-sm leading-relaxed text-[#777]">{page.content || 'Start writing on this page.'}</span></span><span className="mt-4 flex shrink-0 justify-between text-xs text-[#aaa]"><span>Page</span><span>{formatDate(page.updatedAt)}</span></span></button>)}
+        {project.pages.map((page) => <button data-clarity-mask="True" key={page.id} type="button" onClick={() => onOpenPage(page)} title={page.title || undefined} className="flex h-[300px] flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white p-6 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff]"><strong className="line-clamp-2 shrink-0 text-base leading-snug">{page.title}</strong><span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-[7] whitespace-pre-wrap text-sm leading-relaxed text-[#777]">{page.content || 'Start writing on this page.'}</span></span><span className="mt-4 flex shrink-0 justify-between text-xs text-[#aaa]"><span>Page</span><span>{formatDate(page.updatedAt)}</span></span></button>)}
         <button type="button" onClick={onAddPage} className="flex h-[300px] items-center justify-center rounded-lg border border-dashed border-[#c9d7fa] text-[#477bea] hover:bg-[#f8faff]"><FolderPlus className="h-9 w-9 stroke-[1.6]" /></button>
       </div>
       {!project.pages.length && <p className="mt-8 text-center text-sm text-[#999]">This project is ready for its first page.</p>}
@@ -1462,7 +1459,7 @@ function ProjectPageWorkspace({ project, page, notes, muses, projects, saving, o
         <button type="button" onClick={onAddNote} aria-label="Add a note" title="Add a note" className="flex h-8 w-8 items-center justify-center rounded-md bg-[#477bea] text-white hover:bg-[#3d6ed7]"><Plus className="h-5 w-5" /></button>
         <button type="button" onClick={() => setSearchRequest({ query: '' })} aria-label="Search notes, pages, and Domains" title="Search notes, pages, and Domains" className="flex h-9 w-9 items-center justify-center rounded-md text-[#777] hover:bg-[#f4f4f4]"><Search className="h-5 w-5" /></button>
         <button type="button" onClick={() => setContextOpen((open) => !open)} aria-label={contextOpen ? 'Close retrieved knowledge panels' : 'Open retrieved knowledge panels'} title={contextOpen ? 'Close retrieved knowledge panels' : 'Open retrieved knowledge panels'} aria-expanded={contextOpen} className="ml-1 flex h-9 items-center gap-2 rounded-md px-2 text-xs text-[#777] hover:bg-[#f4f4f4]"><PanelRightOpen className={`h-5 w-5 transition-transform ${contextOpen ? '' : 'rotate-180'}`} /><span className="hidden lg:inline">{contextOpen ? 'Hide retrieval' : 'Show retrieval'}</span></button>
-        <span className="pointer-events-none absolute left-1/2 hidden -translate-x-1/2 text-sm text-[#aaa] sm:block">{project.title}</span>
+        <span data-clarity-mask="True" className="pointer-events-none absolute left-1/2 hidden -translate-x-1/2 text-sm text-[#aaa] sm:block">{project.title}</span>
         <div className="relative ml-auto flex items-center gap-2">
           <span className="text-xs text-[#aaa]">{saveState === 'saving' ? 'Saving...' : saveState === 'saved' ? 'Saved' : ''}</span>
           <button type="button" onClick={onDelete} aria-label="Delete page" title="Delete page" className="flex h-9 w-9 items-center justify-center rounded-md text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
@@ -1472,9 +1469,9 @@ function ProjectPageWorkspace({ project, page, notes, muses, projects, saving, o
       <div className={`grid min-h-0 flex-1 overflow-y-auto rounded-xl border border-[#d8d8d8] bg-[#f7f7f9] shadow-[0_2px_9px_rgba(0,0,0,0.13)] lg:overflow-hidden ${contextOpen ? 'lg:grid-cols-[minmax(0,1.05fr)_minmax(330px,.92fr)_330px]' : 'lg:grid-cols-1'}`}>
         <section className="min-h-[520px] overflow-y-auto bg-white px-7 pb-12 pt-12 shadow-[4px_0_12px_rgba(0,0,0,0.12)] sm:px-14 lg:px-[8%]">
           <div className="mx-auto max-w-3xl">
-            <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} aria-label="Page title" className="w-full bg-transparent text-2xl font-semibold text-[#222] outline-none" />
+            <input data-clarity-mask="True" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} aria-label="Page title" className="w-full bg-transparent text-2xl font-semibold text-[#222] outline-none" />
             <p className="mt-3 text-xs text-[#aaa]">Page in {project.title}</p>
-            <textarea autoFocus value={content} onChange={(event) => setContent(event.target.value)} placeholder="Write freely. Related notes will surface as your thoughts develop." aria-label={`${title || 'Untitled'} page content`} className="mt-10 min-h-[520px] w-full resize-none bg-transparent text-base leading-[1.7] text-[#333] outline-none placeholder:text-[#b0b0b0]" />
+            <textarea data-clarity-mask="True" autoFocus value={content} onChange={(event) => setContent(event.target.value)} placeholder="Write freely. Related notes will surface as your thoughts develop." aria-label={`${title || 'Untitled'} page content`} className="mt-10 min-h-[520px] w-full resize-none bg-transparent text-base leading-[1.7] text-[#333] outline-none placeholder:text-[#b0b0b0]" />
           </div>
         </section>
         {contextOpen && <section className="relative min-h-[420px] overflow-y-auto border-l border-[#dedede] bg-[#f7f7f9] px-8 pb-12 pt-14 sm:px-12 lg:min-h-0">
@@ -1543,7 +1540,7 @@ function MuseGrid({ muses, projects, notes, notesByMuse, busy, onClose, onAddNot
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-white">
       <header className="relative z-20 flex h-[112px] shrink-0 items-end gap-3 overflow-x-auto bg-[#bdbdbd] px-5 pb-4 pt-10 lg:px-7">
         <button type="button" onClick={resetLibrary} className={`h-9 min-w-[96px] shrink-0 rounded-md px-7 text-sm shadow-[0_3px_7px_rgba(0,0,0,0.18)] transition-colors ${selectedMuses.size === 0 ? 'bg-[#202020] text-white' : 'bg-white text-[#222] hover:bg-[#f7f7f7]'}`}>All</button>
-        {muses.slice(0, 5).map((muse) => <button key={muse.title} type="button" onClick={() => toggleLibraryMuse(muse.title)} aria-pressed={selectedMuses.has(muse.title)} className={`h-9 min-w-[174px] shrink-0 rounded-md px-5 text-sm shadow-[0_3px_7px_rgba(0,0,0,0.16)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${selectedMuses.has(muse.title) ? 'bg-[#202020] text-white' : 'bg-[#fbfbfd] text-[#ababaf] hover:bg-white hover:text-[#222]'}`}>{muse.title}</button>)}
+        {muses.slice(0, 5).map((muse) => <button data-clarity-mask="True" key={muse.title} type="button" onClick={() => toggleLibraryMuse(muse.title)} aria-pressed={selectedMuses.has(muse.title)} className={`h-9 min-w-[174px] shrink-0 rounded-md px-5 text-sm shadow-[0_3px_7px_rgba(0,0,0,0.16)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${selectedMuses.has(muse.title) ? 'bg-[#202020] text-white' : 'bg-[#fbfbfd] text-[#ababaf] hover:bg-white hover:text-[#222]'}`}>{muse.title}</button>)}
         <span aria-hidden="true" className="mx-1 h-8 w-px shrink-0 bg-white/65" />
         <button type="button" onClick={() => setMusesOpen(true)} className="ml-auto h-9 min-w-[148px] shrink-0 rounded-md bg-white px-7 text-sm text-[#222] shadow-[0_3px_7px_rgba(0,0,0,0.16)] hover:bg-[#f8f8f8]">See all</button>
         <button type="button" onClick={onAddMuse} className="h-9 min-w-[140px] shrink-0 rounded-md border border-white/90 bg-transparent px-7 text-sm text-white shadow-sm hover:bg-white/10">New Domain</button>
@@ -1564,7 +1561,7 @@ function MuseGrid({ muses, projects, notes, notesByMuse, busy, onClose, onAddNot
         </aside>
 
         <section className="min-w-0 flex-1 overflow-y-auto px-5 pt-10 sm:px-8 lg:px-12 lg:pt-14">
-          {searchOpen && <label className="mb-10 flex h-12 w-full max-w-[330px] items-center rounded-xl bg-[#f7f7f9] px-4 shadow"><Search className="mr-3 h-5 w-5 text-[#aaa]" /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setSearchOpen(false); setQuery(''); } }} placeholder="Search your notes" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>}
+          {searchOpen && <label className="mb-10 flex h-12 w-full max-w-[330px] items-center rounded-xl bg-[#f7f7f9] px-4 shadow"><Search className="mr-3 h-5 w-5 text-[#aaa]" /><input data-clarity-mask="True" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { setSearchOpen(false); setQuery(''); } }} placeholder="Search your notes" className="min-w-0 flex-1 bg-transparent text-sm outline-none" /></label>}
           <div data-testid="note-library-cards" data-layout={query.trim() ? 'search' : layout} className={`mx-auto grid max-w-[1520px] gap-7 pb-20 lg:gap-x-12 lg:gap-y-10 ${query.trim() ? 'grid-cols-1 xl:grid-cols-2' : layout === 'grid' ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3' : 'grid-cols-1 lg:grid-cols-2'}`}>
             {visibleNotes.map((note) => <LibraryNoteCard key={note.id} note={note} query={query} layout={query.trim() ? 'search' : layout} onClick={() => onOpenNote(note)} />)}
             {!query.trim() && <AddLibraryCard layout={layout} onClick={() => onAddNote(selectedMuses.size === 1 ? firstSelectedMuse : undefined)} />}
@@ -1585,7 +1582,7 @@ function AddLibraryCard({ layout, onClick }: { layout: LibraryLayout; onClick: (
 function LibraryNoteCard({ note, query, layout, onClick }: { note: Note; query: string; layout: LibraryLayout | 'search'; onClick: () => void }) {
   const content = splitNote(note);
   const isLarge = layout === 'large';
-  return <button type="button" onClick={onClick} title={content.title || undefined} className={`flex flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${isLarge ? 'h-[440px] p-8' : 'h-[360px] p-7'}`}>{content.hasTitle && <strong className={`line-clamp-2 shrink-0 leading-snug text-[#151515] ${isLarge ? 'text-lg' : 'text-base'}`}><HighlightedText text={defaultNoteTitle(content.title)} query={query} /></strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className={`whitespace-pre-wrap text-[15px] leading-[1.55] text-[#777] ${isLarge ? 'line-clamp-[11]' : 'line-clamp-[8]'}`}><HighlightedText text={content.body ? previewNoteText(content.body) : notePreview(note)} query={query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{note.shared_by ? `Shared by ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span><span className="shrink-0">{formatDate(note.created_at)}</span></span><span className="sr-only">{isLarge ? 'large card' : layout} layout</span></button>;
+  return <button data-clarity-mask="True" type="button" onClick={onClick} title={content.title || undefined} className={`flex flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${isLarge ? 'h-[440px] p-8' : 'h-[360px] p-7'}`}>{content.hasTitle && <strong className={`line-clamp-2 shrink-0 leading-snug text-[#151515] ${isLarge ? 'text-lg' : 'text-base'}`}><HighlightedText text={defaultNoteTitle(content.title)} query={query} /></strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className={`whitespace-pre-wrap text-[15px] leading-[1.55] text-[#777] ${isLarge ? 'line-clamp-[11]' : 'line-clamp-[8]'}`}><HighlightedText text={content.body ? previewNoteText(content.body) : notePreview(note)} query={query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{note.shared_by ? `Shared by ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span><span className="shrink-0">{formatDate(note.created_at)}</span></span><span className="sr-only">{isLarge ? 'large card' : layout} layout</span></button>;
 }
 
 function MuseSelector({ muses, notesByMuse, selected, busy, onClose, onSave, onCreate, onEdit, onDelete }: {
@@ -1596,7 +1593,7 @@ function MuseSelector({ muses, notesByMuse, selected, busy, onClose, onSave, onC
   const [draft, setDraft] = useState(() => new Set(selected));
   const [menu, setMenu] = useState<string | null>(null);
   const toggle = (title: string) => setDraft((current) => { const next = new Set(current); if (next.has(title)) next.delete(title); else next.add(title); return next; });
-  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/30 p-5 backdrop-blur-[6px]" role="dialog" aria-modal="true" aria-label="Choose Domains" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="relative flex h-[min(78vh,720px)] w-[min(92vw,1220px)] flex-col rounded-xl bg-white shadow-2xl"><button type="button" onClick={onClose} aria-label="Close Domain selector" className="absolute right-2 top-2 z-10 text-[#777] sm:-right-10 sm:-top-10 sm:text-white"><X className="h-7 w-7" /></button><button type="button" onClick={onCreate} aria-label="Create Domain" className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-md bg-[#477bea] text-white"><Plus className="h-4 w-4" /></button><h2 className="pt-12 text-center text-sm text-[#aaa]">Domains</h2><div className="grid flex-1 grid-cols-1 gap-8 overflow-y-auto px-12 pb-10 pt-14 sm:grid-cols-2 lg:grid-cols-4">{muses.map((muse) => <div key={muse.title} className="relative"><button type="button" onClick={() => toggle(muse.title)} className={`flex h-32 w-full flex-col justify-between rounded-lg p-5 pr-12 text-left shadow-[0_2px_8px_rgba(0,0,0,0.16)] ${draft.has(muse.title) ? 'bg-[#202020] text-white' : 'bg-[#f6f6f8] text-[#777]'}`}><span>{muse.title}</span><span className="text-xs opacity-60">{notesByMuse.get(muse.title)?.length ?? 0} notes</span></button><button type="button" onClick={() => setMenu(menu === muse.title ? null : muse.title)} aria-label={`${muse.title} options`} aria-expanded={menu === muse.title} className={`absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-md ${draft.has(muse.title) ? 'text-white hover:bg-white/15' : 'text-[#555] hover:bg-black/10'}`}><MoreHorizontal className="h-5 w-5" /></button>{menu === muse.title && <div className="absolute right-2 top-11 z-30 w-32 overflow-hidden rounded-md border border-[#ddd] bg-white py-1 text-xs text-[#222] shadow-xl"><button type="button" onClick={() => { setMenu(null); onEdit(muse); }} className="block w-full px-3 py-2 text-left hover:bg-[#f5f5f5]">Edit Domain</button><button type="button" disabled={busy} onClick={() => { setMenu(null); setDraft((current) => { const next = new Set(current); next.delete(muse.title); return next; }); onDelete(muse.title); }} className="block w-full px-3 py-2 text-left text-red-600 hover:bg-red-50">Delete Domain</button></div>}</div>)}<button type="button" onClick={onCreate} aria-label="Add another Domain" className="flex h-32 items-center justify-center rounded-lg text-[#477bea] hover:bg-[#fafafa]"><Plus className="h-7 w-7" /></button></div><button type="button" onClick={() => onSave(draft)} className="absolute bottom-2 right-2 h-8 w-28 rounded-md bg-[#202020] text-sm text-white hover:bg-black">Save</button></div></div>;
+  return <div data-clarity-mask="True" className="fixed inset-0 z-[80] flex items-center justify-center bg-black/30 p-5 backdrop-blur-[6px]" role="dialog" aria-modal="true" aria-label="Choose Domains" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="relative flex h-[min(78vh,720px)] w-[min(92vw,1220px)] flex-col rounded-xl bg-white shadow-2xl"><button type="button" onClick={onClose} aria-label="Close Domain selector" className="absolute right-2 top-2 z-10 text-[#777] sm:-right-10 sm:-top-10 sm:text-white"><X className="h-7 w-7" /></button><button type="button" onClick={onCreate} aria-label="Create Domain" className="absolute left-3 top-3 flex h-7 w-7 items-center justify-center rounded-md bg-[#477bea] text-white"><Plus className="h-4 w-4" /></button><h2 className="pt-12 text-center text-sm text-[#aaa]">Domains</h2><div className="grid flex-1 grid-cols-1 gap-8 overflow-y-auto px-12 pb-10 pt-14 sm:grid-cols-2 lg:grid-cols-4">{muses.map((muse) => <div key={muse.title} className="relative"><button type="button" onClick={() => toggle(muse.title)} className={`flex h-32 w-full flex-col justify-between rounded-lg p-5 pr-12 text-left shadow-[0_2px_8px_rgba(0,0,0,0.16)] ${draft.has(muse.title) ? 'bg-[#202020] text-white' : 'bg-[#f6f6f8] text-[#777]'}`}><span>{muse.title}</span><span className="text-xs opacity-60">{notesByMuse.get(muse.title)?.length ?? 0} notes</span></button><button type="button" onClick={() => setMenu(menu === muse.title ? null : muse.title)} aria-label={`${muse.title} options`} aria-expanded={menu === muse.title} className={`absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-md ${draft.has(muse.title) ? 'text-white hover:bg-white/15' : 'text-[#555] hover:bg-black/10'}`}><MoreHorizontal className="h-5 w-5" /></button>{menu === muse.title && <div className="absolute right-2 top-11 z-30 w-32 overflow-hidden rounded-md border border-[#ddd] bg-white py-1 text-xs text-[#222] shadow-xl"><button type="button" onClick={() => { setMenu(null); onEdit(muse); }} className="block w-full px-3 py-2 text-left hover:bg-[#f5f5f5]">Edit Domain</button><button type="button" disabled={busy} onClick={() => { setMenu(null); setDraft((current) => { const next = new Set(current); next.delete(muse.title); return next; }); onDelete(muse.title); }} className="block w-full px-3 py-2 text-left text-red-600 hover:bg-red-50">Delete Domain</button></div>}</div>)}<button type="button" onClick={onCreate} aria-label="Add another Domain" className="flex h-32 items-center justify-center rounded-lg text-[#477bea] hover:bg-[#fafafa]"><Plus className="h-7 w-7" /></button></div><button type="button" onClick={() => onSave(draft)} className="absolute bottom-2 right-2 h-8 w-28 rounded-md bg-[#202020] text-sm text-white hover:bg-black">Save</button></div></div>;
 }
 
 function MuseDetail({ title, notes, muses, isUnsorted, busy, onClose, onAddNote, onOpenNote, onEdit, onDelete, onShare, onShareNotes, onMoveNotes }: {
@@ -1654,13 +1651,13 @@ function MuseDetail({ title, notes, muses, isUnsorted, busy, onClose, onAddNote,
           <button type="button" onClick={() => setCompact((value) => !value)} aria-label={compact ? 'Use spacious card view' : 'Use compact card view'} title={compact ? 'Spacious cards' : 'Compact cards'} aria-pressed={compact} className="hidden h-10 w-10 items-center justify-center rounded-md hover:bg-white/10 xl:flex"><Grid2X2 className="h-5 w-5" /></button>
           {notes.length > 0 && (destinations.length > 0 || Boolean(onShareNotes)) && <button type="button" onClick={() => (selecting ? stopSelecting() : setSelecting(true))} aria-pressed={selecting} title={selecting ? 'Stop selecting' : 'Select notes to share them or move them to another Domain'} className={`ml-1 flex h-9 items-center gap-1.5 rounded-md px-3 text-sm hover:bg-white/10 ${selecting ? 'bg-white/20' : ''}`}><CheckSquare className="h-4 w-4" />{selecting ? 'Done' : 'Select'}</button>}
         </div>
-        <h1 className="pointer-events-none absolute left-1/2 hidden max-w-[40vw] -translate-x-1/2 truncate text-sm font-normal text-white/90 sm:block">{title}</h1>
+        <h1 data-clarity-mask="True" className="pointer-events-none absolute left-1/2 hidden max-w-[40vw] -translate-x-1/2 truncate text-sm font-normal text-white/90 sm:block">{title}</h1>
         <button type="button" onClick={onClose} aria-label="Close Domain and return home" title="Close Domain and return home" className="ml-auto flex h-10 w-10 items-center justify-center rounded-md text-white drop-shadow hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X className="h-6 w-6" /></button>
       </header>
 
       <section className="relative min-h-0 flex-1 overflow-y-auto rounded-[28px] bg-white px-5 pb-28 pt-9 shadow-[0_14px_40px_rgba(0,0,0,0.12)] sm:px-10 lg:px-16">
       <p className="text-center text-sm font-normal text-[#b2b2b7]">{visibleNotes.length} {visibleNotes.length === 1 ? 'entry' : 'entries'}</p>
-      {searchOpen && <label className="mx-auto mt-6 flex h-11 w-full max-w-md items-center rounded-xl bg-[#f7f7f9] px-4 shadow-sm"><Search className="mr-3 h-4 w-4 text-[#aaa]" /><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${title}`} className="min-w-0 flex-1 bg-transparent text-sm text-[#222] outline-none placeholder:text-[#aaa]" /></label>}
+      {searchOpen && <label className="mx-auto mt-6 flex h-11 w-full max-w-md items-center rounded-xl bg-[#f7f7f9] px-4 shadow-sm"><Search className="mr-3 h-4 w-4 text-[#aaa]" /><input data-clarity-mask="True" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${title}`} className="min-w-0 flex-1 bg-transparent text-sm text-[#222] outline-none placeholder:text-[#aaa]" /></label>}
       {!isUnsorted && <div className="absolute right-5 top-4 sm:right-8"><button type="button" onClick={() => setMenuOpen((value) => !value)} aria-label="Domain options" aria-expanded={menuOpen} className="flex h-10 w-10 items-center justify-center rounded-md text-[#222] hover:bg-[#f4f4f4]"><MoreHorizontal className="h-5 w-5" /></button>{menuOpen && <div className="absolute right-0 top-11 z-10 w-60 overflow-hidden rounded-lg border border-[#ddd] bg-white py-1 text-sm shadow-xl"><button type="button" onClick={() => { setMenuOpen(false); onEdit(); }} className="block w-full px-4 py-2.5 text-left hover:bg-[#f5f5f5]">Edit Domain</button>{onShare && notes.length > 0 && <button type="button" disabled={busy} onClick={() => { setMenuOpen(false); onShare(); }} className="block w-full px-4 py-2.5 text-left hover:bg-[#f5f5f5]">Share all {notes.length} notes</button>}<button type="button" disabled={busy} onClick={() => { setMenuOpen(false); onDelete(); }} className="block w-full px-4 py-2.5 text-left text-red-600 hover:bg-red-50">Delete Domain</button></div>}</div>}
       <div className={`mx-auto mt-14 grid max-w-[1510px] grid-cols-1 gap-8 sm:grid-cols-2 lg:gap-x-12 lg:gap-y-10 ${compact ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
         {visibleNotes.map((note) => { const content = splitNote(note); const isPicked = selecting && selected.has(note.id); return <button key={note.id} type="button" onClick={() => (selecting ? togglePicked(note.id) : onOpenNote(note))} title={content.title || undefined} {...(selecting ? { 'aria-pressed': isPicked } : {})} className={`relative flex h-[360px] min-w-0 flex-col overflow-hidden rounded-lg border bg-white p-7 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${isPicked ? 'border-[#477bea] ring-2 ring-[#477bea]/40' : 'border-[#e3e3e5]'}`}>{selecting && <span aria-hidden="true" className={`absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full border-2 ${isPicked ? 'border-[#477bea] bg-[#477bea] text-white' : 'border-[#c9c9cf] bg-white'}`}>{isPicked && <Check className="h-4 w-4" />}</span>}{content.hasTitle && <strong className="line-clamp-2 shrink-0 text-base leading-snug text-[#151515]">{defaultNoteTitle(content.title)}</strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-[8] whitespace-pre-wrap text-[15px] leading-[1.55] text-[#777]">{content.body ? previewNoteText(content.body) : notePreview(note)}</span></span><span className="mt-4 shrink-0 text-right text-xs text-[#aaa]">{formatDate(note.created_at)}</span></button>; })}
@@ -1675,7 +1672,7 @@ function MuseDetail({ title, notes, muses, isUnsorted, busy, onClose, onAddNote,
           {onShareNotes && <button type="button" disabled={busy || !picked.length} onClick={() => void onShareNotes(picked)} className="flex h-9 items-center gap-1.5 rounded-md border border-[#e0e0e0] bg-white px-3 text-sm text-[#477bea] hover:border-[#adc3ff] disabled:opacity-50"><Share2 className="h-4 w-4" aria-hidden />Share</button>}
           <select aria-label="Move selected notes to a Domain" value="" disabled={busy || !picked.length} onChange={(event) => void moveSelected(event.target.value)} className="h-9 max-w-[180px] rounded-md border border-[#e0e0e0] bg-white px-2 text-sm text-[#477bea] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] disabled:opacity-50">
             <option value="">{busy ? 'Moving…' : 'Move to…'}</option>
-            {destinations.map((muse) => <option key={muse.title} value={muse.title}>{muse.title}</option>)}
+            {destinations.map((muse) => <option data-clarity-mask="True" key={muse.title} value={muse.title}>{muse.title}</option>)}
           </select>
           <button type="button" onClick={stopSelecting} className="h-9 rounded-md px-3 text-sm text-[#555] hover:bg-[#f4f4f4]">Cancel</button>
         </span>
@@ -1700,7 +1697,7 @@ function VaultHomeCard({ vault, onOpen, onToggleRetrieval, onRemove }: { vault: 
     <div className="relative h-[286px]">
       <button type="button" onClick={onOpen} aria-label={`Open ${vault.name}’s vault`} className="relative flex h-full w-full flex-col overflow-hidden rounded-md border border-[#dfd6f0] bg-[#f7f5fb] p-2 text-left shadow-[0_2px_9px_rgba(0,0,0,0.14)] transition hover:-translate-y-0.5 hover:border-[#b9a4e3] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]">
         <span className="block min-h-0 flex-1 overflow-hidden rounded bg-white px-5 py-5 text-sm leading-relaxed text-[#777]"><span className="line-clamp-[9] whitespace-pre-line">{preview}</span></span>
-        <span className="flex h-10 w-full shrink-0 items-center justify-between gap-3 px-3 pr-11 text-xs"><strong className="min-w-0 truncate font-semibold text-[#5c4a85]">{vault.name}</strong><span className="shrink-0 text-[#999]">{count} {count === 1 ? 'entry' : 'entries'}</span></span>
+        <span className="flex h-10 w-full shrink-0 items-center justify-between gap-3 px-3 pr-11 text-xs"><strong data-clarity-mask="True" className="min-w-0 truncate font-semibold text-[#5c4a85]">{vault.name}</strong><span className="shrink-0 text-[#999]">{count} {count === 1 ? 'entry' : 'entries'}</span></span>
       </button>
       {!vault.useInRetrieval && <span className="pointer-events-none absolute right-4 top-4 rounded bg-[#f1f1f3] px-2 py-0.5 text-[11px] text-[#888]">Not searched</span>}
       <button type="button" onClick={() => setMenuOpen((open) => !open)} aria-label={`${vault.name}’s vault options`} aria-expanded={menuOpen} title="Vault options" className="absolute bottom-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-md text-[#888] hover:bg-white hover:text-[#5c4a85] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]"><MoreHorizontal className="h-4 w-4" /></button>
@@ -1724,19 +1721,19 @@ function VaultDetail({ vault, busy, onClose, onOpenNote, onToggleRetrieval, onRe
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#c9c2d6] p-3 sm:p-5">
       <header className="relative flex h-16 shrink-0 items-center gap-3 px-1 text-white sm:px-2">
-        <label className="flex h-10 w-full max-w-xs items-center rounded-lg bg-white/15 px-3"><Search className="mr-2 h-4 w-4 shrink-0 text-white/80" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${vault.name}’s notes`} aria-label={`Search ${vault.name}’s notes`} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/70" /></label>
-        <h1 className="pointer-events-none absolute left-1/2 hidden max-w-[40vw] -translate-x-1/2 truncate text-sm font-normal text-white/90 sm:block">{vault.name}’s vault</h1>
+        <label className="flex h-10 w-full max-w-xs items-center rounded-lg bg-white/15 px-3"><Search className="mr-2 h-4 w-4 shrink-0 text-white/80" /><input data-clarity-mask="True" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${vault.name}’s notes`} aria-label={`Search ${vault.name}’s notes`} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-white/70" /></label>
+        <h1 data-clarity-mask="True" className="pointer-events-none absolute left-1/2 hidden max-w-[40vw] -translate-x-1/2 truncate text-sm font-normal text-white/90 sm:block">{vault.name}’s vault</h1>
         <button type="button" onClick={onClose} aria-label="Close vault and return home" title="Close vault and return home" className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-white drop-shadow hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><X className="h-6 w-6" /></button>
       </header>
       <section className="relative min-h-0 flex-1 overflow-y-auto rounded-[28px] bg-white px-5 pb-16 pt-8 shadow-[0_14px_40px_rgba(0,0,0,0.12)] sm:px-10 lg:px-16">
         <div className="mx-auto flex max-w-[1510px] flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-[#777]">Shared by {vault.name} · updated {fullNoteDate(vault.acceptedAt)} · {vault.notes.length} {vault.notes.length === 1 ? 'entry' : 'entries'}</p>
+          <p data-clarity-mask="True" className="text-sm text-[#777]">Shared by {vault.name} · updated {fullNoteDate(vault.acceptedAt)} · {vault.notes.length} {vault.notes.length === 1 ? 'entry' : 'entries'}</p>
           <div className="flex items-center gap-4 text-sm">
             <span className="flex items-center gap-2 text-[#555]">Use in my retrieval <RetrievalSwitch on={vault.useInRetrieval} disabled={busy} onChange={onToggleRetrieval} /></span>
             <button type="button" disabled={busy} onClick={onRemove} className="text-red-600 hover:underline disabled:opacity-50">Remove vault</button>
           </div>
         </div>
-        <p className="mx-auto mt-2 max-w-[1510px] text-xs text-[#aaa]">These are {vault.name}’s words, read-only. {vault.useInRetrieval ? 'Your drafts search them for related notes and cards.' : 'Your drafts do not search them while this is off.'}</p>
+        <p data-clarity-mask="True" className="mx-auto mt-2 max-w-[1510px] text-xs text-[#aaa]">These are {vault.name}’s words, read-only. {vault.useInRetrieval ? 'Your drafts search them for related notes and cards.' : 'Your drafts do not search them while this is off.'}</p>
         <div className="mx-auto mt-10 grid max-w-[1510px] grid-cols-1 gap-8 sm:grid-cols-2 lg:gap-x-12 lg:gap-y-10 xl:grid-cols-3">
           {visibleNotes.map((note) => <LibraryNoteCard key={note.id} note={note} query={query} layout="grid" onClick={() => onOpenNote(note)} />)}
         </div>
@@ -1759,7 +1756,7 @@ function SharedNoteView({ note, vault, onClose }: { note: Note; vault: Vault | n
         </header>
         <article className="min-h-0 flex-1 overflow-y-auto px-7 py-10 sm:px-12">
           <div className="mx-auto max-w-2xl">
-            <h1 className="break-words text-2xl font-semibold text-[#171717]">{content.title || 'Untitled note'}</h1>
+            <h1 data-clarity-mask="True" className="break-words text-2xl font-semibold text-[#171717]">{content.title || 'Untitled note'}</h1>
             {content.body && <div className="mt-8 text-base leading-[1.7] text-[#2d2d2d]"><FormattedNoteBody text={content.body} /></div>}
           </div>
         </article>
@@ -1855,7 +1852,7 @@ function InlineWithMark({ text, offset, mark }: { text: string; offset: number; 
 /** Render the lightweight formatting inserted by the note toolbar, with an optional highlighted passage. */
 function FormattedNoteBody({ text, mark }: { text: string; mark?: NoteMark }) {
   let lineStart = 0;
-  return <div className="space-y-3 break-words">
+  return <div data-clarity-mask="True" className="space-y-3 break-words">
     {text.split('\n').map((rawLine, index) => {
       const offset = lineStart;
       lineStart += rawLine.length + 1;
@@ -1902,7 +1899,7 @@ function NoteDomainPicker({ category, muses, saving, onChange, showPrefix = fals
         {muses.map((muse) => {
           const selected = current ? current.toLowerCase() === muse.title.toLowerCase() : isOrphans(muse.title);
           return <DropdownMenuItem key={muse.title} disabled={saving} onSelect={() => { if (!selected) onChange(muse.title); }} className={itemClassName}>
-            <span className="min-w-0 truncate">{muse.title}</span>{selected && <Check className="h-4 w-4 shrink-0 text-[#477bea]" />}
+            <span data-clarity-mask="True" className="min-w-0 truncate">{muse.title}</span>{selected && <Check className="h-4 w-4 shrink-0 text-[#477bea]" />}
           </DropdownMenuItem>;
         })}
       </DropdownMenuContent>
@@ -1951,7 +1948,7 @@ function RelatedNotePanel({ note, relevance, focusText = '', onClose, onOpenFull
     <div className="min-h-0 flex-1 cursor-default overflow-y-auto px-7 py-10 sm:px-10" onDoubleClick={onOpenFull} title="Double-click to open this note">
       <article className="mx-auto max-w-2xl">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="min-w-0 flex-1 break-words text-2xl font-semibold text-[#171717]">{content.title || 'Untitled note'}</h2>
+          <h2 data-clarity-mask="True" className="min-w-0 flex-1 break-words text-2xl font-semibold text-[#171717]">{content.title || 'Untitled note'}</h2>
           {relation && <span className={`shrink-0 rounded px-2 py-1 text-[10px] font-medium ${relation.className}`}>{relation.label}</span>}
         </div>
         {content.body && <div className="mt-8 text-base leading-[1.7] text-[#2d2d2d]"><RetrievalMatchedBody text={content.body} matchedText={matchedText} label={focusInBody ? 'Quoted in your card' : 'Used for retrieval'} /></div>}
@@ -2025,6 +2022,8 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
   // Counts searches that finished while the note was open (not saved ones shown on opening).
   const [searchesFinished, setSearchesFinished] = useState(0);
   const [retrievalError, setRetrievalError] = useState('');
+  // Today's AI budget is used up: Try again would only be refused again.
+  const [retrievalLimited, setRetrievalLimited] = useState(false);
   const [retrievalAttempt, setRetrievalAttempt] = useState(0);
   const [retrievalMode, setRetrievalMode] = useState(initialRetrievalMode);
   // Starts false for a note opened just to read it. Retrieval only begins
@@ -2118,6 +2117,10 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
   // Your notes and the shared ones together, for finding any note a search names.
   const lookupNotes = useMemo(() => (sharedNotes.length ? [...allNotes, ...sharedNotes] : allNotes), [allNotes, sharedNotes]);
   const retrievalInputsRef = useRef({ note, allNotes, lookupNotes, hasSearchableShared, domainName, goalText, aiMode, rawText });
+  // Only a note just written, searched after Done, has every note read. Any
+  // other search (opening a saved note, Find related notes, Try again) reads
+  // only the notes its embeddings pick.
+  const fullSearchRef = useRef(false);
   retrievalInputsRef.current = { note, allNotes, lookupNotes, hasSearchableShared, domainName, goalText, aiMode, rawText };
 
   useEffect(() => {
@@ -2163,7 +2166,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     // A new search runs only when one was asked for.
     const runSearch = () => {
       if (!searchRequested || isSampleGuide(requestNote)) return;
-      setRetrievalError(''); setRetrievalProgress(null);
+      setRetrievalError(''); setRetrievalLimited(false); setRetrievalProgress(null);
       // Empty retrievals and caches whose notes no longer exist are not useful
       // completed searches. Retry instead of leaving the panel blank forever.
       setRetrieval(null);
@@ -2179,7 +2182,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       // into its ideas and keeps up to three notes for each, reading every note
       // once however many ideas there are.
       const search = retrievalMode === 'relevant'
-        ? findRelevantNotes(searchedText, requestNote.id, onProgress, inputs.domainName ? { name: inputs.domainName, goal: inputs.goalText } : null, cancel.signal)
+        ? findRelevantNotes(searchedText, requestNote.id, onProgress, inputs.domainName ? { name: inputs.domainName, goal: inputs.goalText } : null, cancel.signal, { prefilter: !fullSearchRef.current })
         : findSimilarNotes(searchedText, requestNote.id, onProgress, inputs.allNotes);
       search
         .then((found) => {
@@ -2202,7 +2205,9 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
         .catch((err) => {
           // Cancelling is expected when the reader leaves or searches again; it is not an error.
           if (cancel.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return;
-          if (active) setRetrievalError(safeErrorMessage(err, 'Could not retrieve related notes.'));
+          if (!active) return;
+          if (err instanceof DailyLimitError) { setRetrievalLimited(true); setRetrievalError(err.message); return; }
+          setRetrievalError(safeErrorMessage(err, 'Could not retrieve related notes.'));
         })
         .finally(() => { if (active) setRetrievalLoading(false); });
     };
@@ -2391,7 +2396,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       {here.map((entry) => {
         const problemNote = noteById.get(entry.problemNoteId);
         const title = problemNote ? noteLabel(problemNote) : 'another note';
-        return <button key={`solved-${entry.key}`} type="button" title={entry.problemText ? `“${entry.problemText}”` : undefined} onClick={(event) => { event.stopPropagation(); showCitedNote(entry.problemNoteId, entry.problemText); }} className="inline-flex max-w-full items-center gap-1 truncate whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[12px] font-medium hover:brightness-95" style={{ background: tone.tint, borderColor: tone.soft, color: tone.ink }}>
+        return <button data-clarity-mask="True" key={`solved-${entry.key}`} type="button" title={entry.problemText ? `“${entry.problemText}”` : undefined} onClick={(event) => { event.stopPropagation(); showCitedNote(entry.problemNoteId, entry.problemText); }} className="inline-flex max-w-full items-center gap-1 truncate whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[12px] font-medium hover:brightness-95" style={{ background: tone.tint, borderColor: tone.soft, color: tone.ink }}>
           ✓ Solved a problem in “{title}” ↗
         </button>;
       })}
@@ -2729,7 +2734,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     ].filter(Boolean).join(' · ');
     if (counted) return counted;
     if (insightFailed) return 'Suggestions did not finish';
-    if (retrievalError) return 'Could not search your notes';
+    if (retrievalError) return retrievalLimited ? "Today's limit reached" : 'Could not search your notes';
     if (requiresDomain) return 'Choose a Domain for this note';
     return retrieval ? 'Nothing from your notes' : 'Not searched yet';
   })();
@@ -2791,7 +2796,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       })}
     </>;
 
-    if (!here.length) return <section key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} onClick={() => { if (summaryOpen) closeDesignPanel(); setDropCardId(null); }} className="cursor-text scroll-mt-20 pr-5 transition-colors" style={{ color }}>{text}{renderSolvedElsewhere(section)}{below}</section>;
+    if (!here.length) return <section data-clarity-mask="True" key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} onClick={() => { if (summaryOpen) closeDesignPanel(); setDropCardId(null); }} className="cursor-text scroll-mt-20 pr-5 transition-colors" style={{ color }}>{text}{renderSolvedElsewhere(section)}{below}</section>;
 
     const lead = selected ?? here.find((view) => isPendingCard(view.decision)) ?? here[0];
     // The line and fill take the colour of the card that is open, if any.
@@ -2811,7 +2816,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
         ? { background: tone.tint, borderRadius: 10, padding: '10px 12px 10px 0', margin: '-10px 0' }
         : { background: tone.tint, borderRadius: '10px 0 0 10px', padding: '16px 0', margin: '-16px 0', boxShadow: `0 0 0 100vw ${tone.tint}`, clipPath: 'inset(0 -100vw 0 0)' }
       : dropView ? { background: tone.tint, borderRadius: 10, padding: '14px 18px 14px 0', margin: '-14px 0 0' } : {};
-    return <section key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} className="-ml-5 scroll-mt-20">
+    return <section data-clarity-mask="True" key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} className="-ml-5 scroll-mt-20">
       <div role="button" tabIndex={0} aria-pressed={Boolean(selected)} title={selected ? 'Close what your notes say' : 'Show what your notes say'} onClick={pick} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(); } }} className="flex cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#477bea]/30" style={blockStyle}>
         <span className="flex w-5 shrink-0 self-stretch" aria-hidden="true"><span className="rounded-sm transition-all" style={{ width: lineWidth, background: lineColor }} /></span>
         <div className="min-w-0 flex-1 transition-colors" style={{ color }}>
@@ -2864,15 +2869,23 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     onReturnToPrevious();
   };
 
-  // A new note is searched the first time its writing is done, as Save did in the old new-note editor.
+  // A new note is searched in full the first time its writing is done, as Save
+  // did in the old new-note editor. The search waits a second: someone who
+  // presses Done and leaves at once never starts it, so it costs nothing.
   const searchedNewNoteRef = useRef(false);
+  const newNoteSearchTimerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (newNoteSearchTimerRef.current !== null) window.clearTimeout(newNoteSearchTimerRef.current); }, []);
   const finishEditing = () => {
     setEditing(false);
     if (dictating) speechRef.current?.stop();
     const searchNewNote = () => {
       if (!isNew || searchedNewNoteRef.current || rawText.length < MIN_RELEVANCE_DRAFT_CHARS) return;
       searchedNewNoteRef.current = true;
-      requestReretrieval();
+      newNoteSearchTimerRef.current = window.setTimeout(() => {
+        newNoteSearchTimerRef.current = null;
+        fullSearchRef.current = true;
+        requestReretrieval();
+      }, NEW_NOTE_SEARCH_DELAY_MS);
     };
     if (!noteChanged) { searchNewNote(); return; }
     setSaveState('saving');
@@ -3073,7 +3086,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           {usedInNotes.length > 0 && <div className="relative mr-2 hidden sm:block">
             <button type="button" onClick={() => setUsedInMenuOpen((open) => !open)} aria-haspopup="menu" aria-expanded={usedInMenuOpen} className="rounded-md border border-[#dedede] bg-white px-3 py-1.5 text-xs text-[#666] shadow-sm hover:border-[#adc3ff] hover:text-[#477bea]">Used in other notes</button>
             {usedInMenuOpen && <div role="menu" className="absolute right-0 top-10 z-40 w-72 overflow-hidden rounded-lg border border-[#ddd] bg-white py-1 shadow-xl">
-              {usedInNotes.map((item) => <button key={item.id} role="menuitem" type="button" onClick={() => { setUsedInMenuOpen(false); void leaveWorkspace(item, false); }} className="block w-full truncate px-4 py-2.5 text-left text-sm text-[#333] hover:bg-[#edf3ff] hover:text-[#315fc5]">{noteLabel(item)}</button>)}
+              {usedInNotes.map((item) => <button data-clarity-mask="True" key={item.id} role="menuitem" type="button" onClick={() => { setUsedInMenuOpen(false); void leaveWorkspace(item, false); }} className="block w-full truncate px-4 py-2.5 text-left text-sm text-[#333] hover:bg-[#edf3ff] hover:text-[#315fc5]">{noteLabel(item)}</button>)}
             </div>}
           </div>}
           <button type="button" disabled={!newerNote} onClick={() => newerNote && void leaveWorkspace(newerNote, false)} aria-label="Newer note" title="Newer note" className="hidden h-9 w-9 items-center justify-center rounded-md hover:bg-[#f4f4f4] disabled:opacity-25 sm:flex"><ChevronLeft className="h-4 w-4" /></button>
@@ -3101,7 +3114,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           </div>
           {/* Room at the bottom so the end of the note can scroll above the bar or the open sheet. */}
           <div className={`min-h-0 flex-1 overflow-y-auto px-4 pt-14 sm:px-12 sm:pt-12 xl:px-[8%] ${sheetMode && summaryOpen ? 'pb-[54vh]' : 'pb-24'}`}>
-            {editing ? <div className="mx-auto max-w-3xl"><input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Note title" placeholder={defaultNoteTitle(body) || 'Title (optional)'} className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:font-normal placeholder:text-[#c4c4c6]" /><NoteBodyEditor ref={bodyRef} value={body} onChange={setBody} autoFocus ariaLabel="Note text" onActiveFormatsChange={setActiveFormats} wrapperClassName="mt-10" className="min-h-[520px] w-full bg-transparent text-base leading-[1.7]" /></div> : <article className="relative mx-auto max-w-3xl" onDoubleClick={() => { setEditing(true); requestAnimationFrame(() => bodyRef.current?.focus()); }} onClick={tapToEdit} title={narrowScreen ? undefined : 'Double-click to edit'}>{(title.trim() || body.trim()) && <h1 className="break-words px-2 py-1 text-2xl font-semibold">{plainNoteText(title) || defaultNoteTitle(body)}</h1>}<div className="mt-2 flex flex-wrap gap-x-3 px-2 text-xs text-[#999]" onDoubleClick={(event) => event.stopPropagation()}><NoteDomainPicker category={note.category} muses={muses} saving={saving} onChange={onChangeDomain} showPrefix /><button type="button" onClick={openDate} className="hover:text-[#477bea]">{fullNoteDate(note.created_at)}</button></div>
+            {editing ? <div className="mx-auto max-w-3xl"><input data-clarity-mask="True" autoFocus value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Note title" placeholder={defaultNoteTitle(body) || 'Title (optional)'} className="w-full bg-transparent text-2xl font-semibold outline-none placeholder:font-normal placeholder:text-[#c4c4c6]" /><NoteBodyEditor ref={bodyRef} value={body} onChange={setBody} autoFocus ariaLabel="Note text" onActiveFormatsChange={setActiveFormats} wrapperClassName="mt-10" className="min-h-[520px] w-full bg-transparent text-base leading-[1.7]" /></div> : <article data-clarity-mask="True" className="relative mx-auto max-w-3xl" onDoubleClick={() => { setEditing(true); requestAnimationFrame(() => bodyRef.current?.focus()); }} onClick={tapToEdit} title={narrowScreen ? undefined : 'Double-click to edit'}>{(title.trim() || body.trim()) && <h1 className="break-words px-2 py-1 text-2xl font-semibold">{plainNoteText(title) || defaultNoteTitle(body)}</h1>}<div className="mt-2 flex flex-wrap gap-x-3 px-2 text-xs text-[#999]" onDoubleClick={(event) => event.stopPropagation()}><NoteDomainPicker category={note.category} muses={muses} saving={saving} onChange={onChangeDomain} showPrefix /><button type="button" onClick={openDate} className="hover:text-[#477bea]">{fullNoteDate(note.created_at)}</button></div>
               {designView ? <div className="mt-9 flex w-full flex-col gap-[18px] px-2 py-2 text-left text-[17px] leading-[1.6] xl:gap-[22px] xl:text-[19px] xl:leading-[1.65]">
                 {noteSections.length ? noteSections.map(renderDesignSection) : <span className="text-left text-base text-[#999]">{narrowScreen ? 'Tap to start writing.' : 'Double-click to start writing.'}</span>}
               </div> : <div className="mt-9 w-full rounded-md px-2 py-2 text-left text-base leading-[1.7]">
@@ -3184,7 +3197,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
             <div className={`min-h-0 flex-1 overflow-y-auto ${sheetMode ? 'px-5 pb-6' : 'px-6 pb-10 sm:px-12'}`}>
               <div className="max-w-[644px] space-y-4">
                 {retrievalLoading ? <div className="flex min-h-[360px] items-center justify-center gap-3 text-sm text-[#6B6B70]" role="status"><Loader2 className="h-5 w-5 animate-spin text-[#477bea]" /> Finding related notes{retrievalProgress?.agents_total ? ` · ${retrievalProgress.agents_done}/${retrievalProgress.agents_total}` : '…'}</div>
-                  : retrievalError ? <div className="flex min-h-[360px] flex-col items-center justify-center gap-3.5 text-center" role="alert"><span className="text-[15px] text-[#6B6B70]">{retrievalError}</span><button type="button" onClick={() => requestReretrieval('relevant')} className="flex min-h-[40px] items-center gap-2 rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 text-sm font-medium text-[#2B2B2E]"><RefreshCw className="h-4 w-4" /> Try again</button></div>
+                  : retrievalError ? <div className="flex min-h-[360px] flex-col items-center justify-center gap-3.5 text-center" role="alert"><span className="text-[15px] text-[#6B6B70]">{retrievalError}</span>{!retrievalLimited && <button type="button" onClick={() => requestReretrieval('relevant')} className="flex min-h-[40px] items-center gap-2 rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 text-sm font-medium text-[#2B2B2E]"><RefreshCw className="h-4 w-4" /> Try again</button>}</div>
                   : isGuide && !retrieval ? <p className="py-16 text-center text-[15px] leading-relaxed text-[#6B6B70]">This note is a guide, so it isn&apos;t searched. Write a note about something you&apos;re stuck on, and the sample notes that help will show up here.</p>
                   : !retrieval && (noteTooShortForRetrieval || !hasOtherNotes) ? <p className="py-16 text-center text-[15px] leading-relaxed text-[#6B6B70]">{noteTooShortForRetrieval ? `Write at least ${MIN_RELEVANCE_DRAFT_CHARS} characters, then find notes.` : 'Once you have another note, Ocreda can look for connections.'}</p>
                   : <>
@@ -3196,7 +3209,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
                       <button type="button" onClick={() => requestReretrieval('relevant')} disabled={requiresDomain} className="flex min-h-[40px] items-center gap-2 rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 text-sm font-medium text-[#2B2B2E] hover:border-[#b9b9c0] disabled:opacity-50"><RefreshCw className="h-4 w-4" /> {retrieval ? 'Search again' : 'Find notes'}</button>
                       {onImport && <span className="text-[13px] text-[#8A8A90]">or <button type="button" onClick={onImport} className="text-[#55555B] underline underline-offset-[3px]">import notes</button></span>}
                     </div>}
-                    {!insights.length && retrieval?.summary && <section className="rounded-xl border border-[#EBD58A] bg-[#FDF7DE] p-5"><span className="text-[13px] font-semibold text-[#9A7400]">Insight</span><p className="mt-2 text-[15px] leading-relaxed text-[#3d3828]">{retrieval.summary}</p></section>}
+                    {!insights.length && retrieval?.summary && <section data-clarity-mask="True" className="rounded-xl border border-[#EBD58A] bg-[#FDF7DE] p-5"><span className="text-[13px] font-semibold text-[#9A7400]">Insight</span><p className="mt-2 text-[15px] leading-relaxed text-[#3d3828]">{retrieval.summary}</p></section>}
                     {relatedLists}
                     {goalPrompt}
                   </>}
@@ -3222,7 +3235,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             {retrievalLoading ? <div className="flex min-h-[360px] items-center justify-center gap-3 text-sm text-[#777]" role="status"><Loader2 className="h-5 w-5 animate-spin text-[#477bea]" /> Finding related notes{retrievalProgress?.agents_total ? ` · ${retrievalProgress.agents_done}/${retrievalProgress.agents_total}` : '…'}</div>
-              : retrievalError ? <div className="flex min-h-[360px] items-center justify-center text-center" role="alert"><div><h2 className="text-lg font-semibold">Could not retrieve notes</h2><p className="mt-3 max-w-sm text-sm leading-relaxed text-[#777]">{retrievalError}</p><button type="button" onClick={() => requestReretrieval('relevant')} className="mt-5 rounded-md bg-[#477bea] px-4 py-2 text-sm text-white hover:bg-[#3d6ed7]">Try again</button></div></div>
+              : retrievalError ? <div className="flex min-h-[360px] items-center justify-center text-center" role="alert"><div><h2 className="text-lg font-semibold">{retrievalLimited ? "Today's limit reached" : 'Could not retrieve notes'}</h2><p className="mt-3 max-w-sm text-sm leading-relaxed text-[#777]">{retrievalError}</p>{!retrievalLimited && <button type="button" onClick={() => requestReretrieval('relevant')} className="mt-5 rounded-md bg-[#477bea] px-4 py-2 text-sm text-white hover:bg-[#3d6ed7]">Try again</button>}</div></div>
               : <div className="mx-auto max-w-2xl">
                 <section aria-labelledby="suggestions-heading">
                   <div className="mb-4 flex items-center justify-between gap-3"><h2 id="suggestions-heading" className="text-sm font-medium text-[#555]">Suggestions</h2><span className="text-[11px] text-[#999]">Up to 3 notes per section</span></div>
@@ -3234,7 +3247,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
                       </div>
                     </Fragment>; })}
                     {!visibleInsightEntries.length && allVisibleInsightEntries.length > 0 && <div className="rounded-xl border border-[#e2e2e2] bg-white p-5 text-sm leading-relaxed text-[#777]">No suggestions for this part of your note. Click a highlight in your note, or a gray bar beside it, to see the others.</div>}
-                    {!insights.length && retrieval?.summary && <section className="rounded-xl border border-[#eadb99] bg-[#fffdf4] p-5 shadow-sm"><span className="rounded-md bg-[#fff2b8] px-2 py-1 text-xs font-medium text-[#8a6a00]">Insight</span><p className="mt-4 text-sm leading-relaxed text-[#3d3828]">{retrieval.summary}</p></section>}
+                    {!insights.length && retrieval?.summary && <section data-clarity-mask="True" className="rounded-xl border border-[#eadb99] bg-[#fffdf4] p-5 shadow-sm"><span className="rounded-md bg-[#fff2b8] px-2 py-1 text-xs font-medium text-[#8a6a00]">Insight</span><p className="mt-4 text-sm leading-relaxed text-[#3d3828]">{retrieval.summary}</p></section>}
                     {isGuide && !retrieval && <div className="rounded-xl border border-dashed border-[#d5d9e3] bg-white p-7 text-center"><h3 className="font-medium">This note is a guide</h3><p className="mt-2 text-sm leading-relaxed text-[#777]">It isn&apos;t searched. Write a new note about something you&apos;re stuck on, and the sample notes that help will show up here.</p><button type="button" onClick={onAddNote} className="mt-4 rounded-md bg-[#477bea] px-4 py-2 text-sm text-white hover:bg-[#3d6ed7]">Write a note</button></div>}
                     {!retrieval && !searchRequested && !noteTooShortForRetrieval && hasOtherNotes && !isGuide && <div className="rounded-xl border border-dashed border-[#d5d9e3] bg-white p-7 text-center"><h3 className="font-medium">See what your notes suggest</h3><p className="mt-2 text-sm leading-relaxed text-[#777]">Search your other notes for contradictions, solutions, help, extensions, and insights.</p><button type="button" onClick={() => { setSearchRequested(true); setRetrievalAttempt((attempt) => attempt + 1); }} className="mt-4 rounded-md bg-[#477bea] px-4 py-2 text-sm text-white hover:bg-[#3d6ed7]">Find related notes</button></div>}
                     {retrieval?.insight_failed && !insights.length && surfacedNotes.length > 0 && <div className="rounded-xl border border-[#f0d9a8] bg-[#fff8e8] p-5"><h3 className="text-sm font-medium text-[#6f5100]">Suggestions did not finish</h3><p className="mt-2 text-xs leading-relaxed text-[#806b35]">The related notes are still available below.</p></div>}
@@ -3314,7 +3327,7 @@ function RetrievedNoteOverlay({ note, muses, saving, onClose, onAddNote, onImpor
         <div className="grid min-h-0 flex-1 overflow-hidden rounded-2xl border-[9px] border-white/80 bg-[#f7f7f9] shadow-2xl lg:grid-cols-[minmax(0,1fr)_330px]">
           <section className="relative flex min-h-0 flex-col overflow-hidden bg-white shadow-[4px_0_14px_rgba(0,0,0,0.14)]">
             <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-28 pt-12 sm:px-16 lg:px-[11%] lg:pt-20">
-              <input value={title} readOnly={!editing} onClick={() => setEditing(true)} onChange={(event) => setTitle(event.target.value)} aria-label="Retrieved note title" placeholder={defaultNoteTitle(body) || (editing ? 'Title (optional)' : '')} className={`w-full bg-transparent text-2xl font-semibold outline-none placeholder:font-normal placeholder:text-[#c4c4c6] ${editing ? 'cursor-text' : 'cursor-pointer'}`} />
+              <input data-clarity-mask="True" value={title} readOnly={!editing} onClick={() => setEditing(true)} onChange={(event) => setTitle(event.target.value)} aria-label="Retrieved note title" placeholder={defaultNoteTitle(body) || (editing ? 'Title (optional)' : '')} className={`w-full bg-transparent text-2xl font-semibold outline-none placeholder:font-normal placeholder:text-[#c4c4c6] ${editing ? 'cursor-text' : 'cursor-pointer'}`} />
               <NoteBodyEditor ref={bodyRef} value={body} editable={editing} onClick={() => setEditing(true)} onChange={setBody} ariaLabel="Retrieved note text" onActiveFormatsChange={setActiveFormats} className={`mt-8 min-h-[540px] w-full bg-transparent text-base leading-[1.7] ${editing ? 'cursor-text' : 'cursor-pointer'}`} />
             </div>
             <ReadingFormatBar onFormat={applyFormat} onDone={() => setEditing(false)} editing={editing} active={activeFormats} />
@@ -3329,7 +3342,7 @@ function RetrievedNoteOverlay({ note, muses, saving, onClose, onAddNote, onImpor
             <button type="button" onClick={openMuse} className="mt-5 block rounded px-1 py-1 text-left text-sm hover:bg-white"><span className="font-medium">Domain:</span> <span className="text-[#777]">{muse}</span></button>
             <div className="my-6 h-px bg-[#d8d8d8]" />
             <button type="button" onClick={openMuse} className="text-sm text-[#477bea] hover:underline">Used in Domain</button>
-            <div className="mt-5 space-y-5">{usedMuses.map((muse) => <button key={muse.title} type="button" onClick={() => onSearch({ query: muse.title, filter: { kind: 'muse', value: muse.title, label: muse.title } })} className="block w-full rounded-lg border border-[#e0e0e0] bg-white p-5 text-left shadow-[0_2px_8px_rgba(0,0,0,0.13)] transition hover:-translate-y-0.5 hover:border-[#8fb1ff]"><strong className="block text-base">{muse.title}</strong><p className="mt-4 line-clamp-6 text-sm leading-relaxed text-[#777]">{muse.description || `Notes and ideas organized in ${muse.title}.`}</p><div className="mt-8 flex justify-between text-xs text-[#aaa]"><span>{muse.title}</span><span>{formatDate(muse.createdAt)}</span></div></button>)}</div>
+            <div data-clarity-mask="True" className="mt-5 space-y-5">{usedMuses.map((muse) => <button key={muse.title} type="button" onClick={() => onSearch({ query: muse.title, filter: { kind: 'muse', value: muse.title, label: muse.title } })} className="block w-full rounded-lg border border-[#e0e0e0] bg-white p-5 text-left shadow-[0_2px_8px_rgba(0,0,0,0.13)] transition hover:-translate-y-0.5 hover:border-[#8fb1ff]"><strong className="block text-base">{muse.title}</strong><p className="mt-4 line-clamp-6 text-sm leading-relaxed text-[#777]">{muse.description || `Notes and ideas organized in ${muse.title}.`}</p><div className="mt-8 flex justify-between text-xs text-[#aaa]"><span>{muse.title}</span><span>{formatDate(muse.createdAt)}</span></div></button>)}</div>
           </aside>
         </div>
       </div>
@@ -3382,10 +3395,10 @@ function KnowledgeSearchOverlay({ request, notes, sharedNotes = [], muses, proje
     <div className="fixed inset-0 z-[80] bg-black/25 p-3 backdrop-blur-[5px] sm:p-6" role="dialog" aria-modal="true" aria-label="Search notes, pages, and Domains" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <button type="button" onClick={onClose} aria-label="Close search" className="absolute right-5 top-5 z-10 flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-white/10"><X className="h-7 w-7" /></button>
       <div className="mx-auto mt-12 flex h-[calc(100%-3rem)] max-w-[1640px] flex-col overflow-hidden rounded-[20px] bg-white shadow-2xl sm:mt-16 sm:h-[calc(100%-4rem)]">
-        <div className="flex h-20 shrink-0 items-center border-b border-[#ddd] px-7 sm:px-10"><Search className="mr-4 h-6 w-6 shrink-0 text-[#aaa]" /><input autoFocus value={query} onChange={(event) => changeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }} placeholder="Search notes, pages, and Domains" className="h-full min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-[#b3b3b3] sm:text-2xl" />{filter && <button type="button" onClick={() => { setFilter(undefined); setQuery(''); }} className="rounded-full bg-[#edf3ff] px-3 py-1.5 text-xs text-[#477bea]">Clear {filter.kind === 'muse' ? 'domain' : filter.kind}</button>}</div>
+        <div className="flex h-20 shrink-0 items-center border-b border-[#ddd] px-7 sm:px-10"><Search className="mr-4 h-6 w-6 shrink-0 text-[#aaa]" /><input data-clarity-mask="True" autoFocus value={query} onChange={(event) => changeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }} placeholder="Search notes, pages, and Domains" className="h-full min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-[#b3b3b3] sm:text-2xl" />{filter && <button type="button" onClick={() => { setFilter(undefined); setQuery(''); }} className="rounded-full bg-[#edf3ff] px-3 py-1.5 text-xs text-[#477bea]">Clear {filter.kind === 'muse' ? 'domain' : filter.kind}</button>}</div>
         {!query.trim() && !filter ? <div className="min-h-0 flex-1 overflow-y-auto px-10 py-12 sm:px-16"><p className="text-sm text-[#aaa]">Recent</p><div className="mt-5 max-w-2xl space-y-1">{recentTerms.map((term) => <button key={term} type="button" onClick={() => setQuery(term)} className="block w-full rounded-lg px-1 py-3 text-left text-base text-[#555] hover:bg-[#f6f6f6] hover:px-3">{term}</button>)}</div></div> : <div className={`grid min-h-0 flex-1 overflow-y-auto lg:overflow-hidden ${showProjectColumn ? 'lg:grid-cols-[450px_minmax(0,1fr)]' : 'lg:grid-cols-1'}`}>
-          {showProjectColumn && <aside className="border-b border-[#ddd] px-7 py-10 lg:overflow-y-auto lg:border-b-0 lg:border-r sm:px-10"><p className="mb-7 text-sm text-[#aaa]">Found in project pages</p><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">{matchingPages.map(({ project, page }) => <button key={`${project.id}-${page.id}`} type="button" onClick={() => onOpenPage(project, page)} title={page.title || undefined} className="flex h-[300px] flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white p-7 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#8fb1ff]"><strong className="line-clamp-2 shrink-0 text-base leading-snug"><HighlightedText text={page.title} query={query} /></strong><span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-6 whitespace-pre-wrap text-sm leading-relaxed text-[#777]"><HighlightedText text={page.content || 'Empty page'} query={query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{project.title}</span><span className="shrink-0">{formatDate(page.updatedAt)}</span></span></button>)}{!matchingPages.length && <p className="text-sm text-[#999] sm:col-span-2 lg:col-span-1">No project page contains this search.</p>}</div></aside>}
-          <section className="min-h-0 px-7 py-10 lg:overflow-y-auto sm:px-12"><p className="mb-7 text-sm text-[#aaa]">{heading}</p><div className={`grid gap-7 ${showProjectColumn ? 'xl:grid-cols-2' : 'lg:grid-cols-2 xl:grid-cols-3'}`}>{filteredNotes.map((item) => { const content = splitNote(item); const preview = content.body ? previewNoteText(content.body) : notePreview(item); return <button key={item.id} type="button" onClick={() => onOpenNote(item)} title={content.title || undefined} className="flex h-[280px] flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white p-6 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#8fb1ff]">{content.hasTitle && <strong className="line-clamp-2 shrink-0 text-base leading-snug"><HighlightedText text={defaultNoteTitle(content.title)} query={filter ? '' : query} /></strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-5 text-sm leading-relaxed text-[#777]"><HighlightedText text={preview} query={filter ? '' : query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{cleanCategory(item.category) || ORPHANS_MUSE}</span><span className="shrink-0">{formatDate(item.created_at)}</span></span></button>; })}{!filteredNotes.length && <p className="text-sm text-[#999] xl:col-span-2">No notes match this search.</p>}</div>{matchingShared.length > 0 && <><p className="mb-7 mt-12 text-sm text-[#aaa]">Shared with me</p><div className={`grid gap-7 ${showProjectColumn ? 'xl:grid-cols-2' : 'lg:grid-cols-2 xl:grid-cols-3'}`}>{matchingShared.map((item) => <LibraryNoteCard key={item.id} note={item} query={query} layout="search" onClick={() => onOpenNote(item)} />)}</div></>}</section>
+          {showProjectColumn && <aside data-clarity-mask="True" className="border-b border-[#ddd] px-7 py-10 lg:overflow-y-auto lg:border-b-0 lg:border-r sm:px-10"><p className="mb-7 text-sm text-[#aaa]">Found in project pages</p><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1">{matchingPages.map(({ project, page }) => <button key={`${project.id}-${page.id}`} type="button" onClick={() => onOpenPage(project, page)} title={page.title || undefined} className="flex h-[300px] flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white p-7 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#8fb1ff]"><strong className="line-clamp-2 shrink-0 text-base leading-snug"><HighlightedText text={page.title} query={query} /></strong><span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-6 whitespace-pre-wrap text-sm leading-relaxed text-[#777]"><HighlightedText text={page.content || 'Empty page'} query={query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{project.title}</span><span className="shrink-0">{formatDate(page.updatedAt)}</span></span></button>)}{!matchingPages.length && <p className="text-sm text-[#999] sm:col-span-2 lg:col-span-1">No project page contains this search.</p>}</div></aside>}
+          <section data-clarity-mask="True" className="min-h-0 px-7 py-10 lg:overflow-y-auto sm:px-12"><p className="mb-7 text-sm text-[#aaa]">{heading}</p><div className={`grid gap-7 ${showProjectColumn ? 'xl:grid-cols-2' : 'lg:grid-cols-2 xl:grid-cols-3'}`}>{filteredNotes.map((item) => { const content = splitNote(item); const preview = content.body ? previewNoteText(content.body) : notePreview(item); return <button key={item.id} type="button" onClick={() => onOpenNote(item)} title={content.title || undefined} className="flex h-[280px] flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white p-6 text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#8fb1ff]">{content.hasTitle && <strong className="line-clamp-2 shrink-0 text-base leading-snug"><HighlightedText text={defaultNoteTitle(content.title)} query={filter ? '' : query} /></strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className="line-clamp-5 text-sm leading-relaxed text-[#777]"><HighlightedText text={preview} query={filter ? '' : query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{cleanCategory(item.category) || ORPHANS_MUSE}</span><span className="shrink-0">{formatDate(item.created_at)}</span></span></button>; })}{!filteredNotes.length && <p className="text-sm text-[#999] xl:col-span-2">No notes match this search.</p>}</div>{matchingShared.length > 0 && <><p className="mb-7 mt-12 text-sm text-[#aaa]">Shared with me</p><div className={`grid gap-7 ${showProjectColumn ? 'xl:grid-cols-2' : 'lg:grid-cols-2 xl:grid-cols-3'}`}>{matchingShared.map((item) => <LibraryNoteCard key={item.id} note={item} query={query} layout="search" onClick={() => onOpenNote(item)} />)}</div></>}</section>
         </div>}
       </div>
     </div>
@@ -3785,7 +3798,7 @@ function CardAction({ insight, kind, decision, sourceTitle, sourceDate, sharedBy
       <p className={`flex items-center gap-1.5 ${heading}`}><Check className="h-3.5 w-3.5" /> Added below your sentence</p>
       {editing
         ? <>
-          <textarea autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onClick={(event) => event.stopPropagation()} rows={3} aria-label="Edit the added text" className="mt-2 w-full resize-y rounded-md border border-[#d8c4ef] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#4d3569] outline-none focus:border-[#9a72c5] focus:ring-2 focus:ring-[#d8c4ef]" />
+          <textarea data-clarity-mask="True" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} onClick={(event) => event.stopPropagation()} rows={3} aria-label="Edit the added text" className="mt-2 w-full resize-y rounded-md border border-[#d8c4ef] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#4d3569] outline-none focus:border-[#9a72c5] focus:ring-2 focus:ring-[#d8c4ef]" />
           <div className="mt-2 flex gap-3">
             <button type="button" disabled={!draft.trim()} onClick={(event) => { event.stopPropagation(); onChoose('merged', draft.trim()); }} className="rounded-md bg-[#8254b5] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#70449f] disabled:opacity-40">Save</button>
             <button type="button" onClick={(event) => { event.stopPropagation(); setEditing(false); setDraft(decision?.text ?? ''); }} className="text-xs text-[#777] hover:underline">Cancel</button>
@@ -3824,7 +3837,7 @@ function CardAction({ insight, kind, decision, sourceTitle, sourceDate, sharedBy
       </div>
       {choice === 'both' && <div className="mt-3">
         <label className={heading} htmlFor={`both-${Math.abs(stableHash(insight.text))}`}>Why both are true</label>
-        <textarea id={`both-${Math.abs(stableHash(insight.text))}`} value={draft} onChange={(event) => setDraft(event.target.value)} onClick={(event) => event.stopPropagation()} rows={2} placeholder="Optional" className="mt-1 w-full resize-y rounded-md border border-[#f3c2c2] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#6f3333] outline-none focus:border-[#d47a7a] focus:ring-2 focus:ring-[#f3c2c2]" />
+        <textarea data-clarity-mask="True" id={`both-${Math.abs(stableHash(insight.text))}`} value={draft} onChange={(event) => setDraft(event.target.value)} onClick={(event) => event.stopPropagation()} rows={2} placeholder="Optional" className="mt-1 w-full resize-y rounded-md border border-[#f3c2c2] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#6f3333] outline-none focus:border-[#d47a7a] focus:ring-2 focus:ring-[#f3c2c2]" />
         {draft.trim() !== (decision?.text ?? '') && <button type="button" onClick={(event) => { event.stopPropagation(); onChoose('both', draft.trim()); }} className="mt-1 rounded-md bg-[#d65d5d] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#c34f4f]">Save</button>}
       </div>}
       {choice && <div className="mt-2"><UndoButton onUndo={() => onChoose(null)} /></div>}
@@ -3836,7 +3849,7 @@ function CardAction({ insight, kind, decision, sourceTitle, sourceDate, sharedBy
     <p className="mt-1 text-[14px] font-medium leading-relaxed text-[#4f3f0c]">{plainNoteText(insight.action)}</p>
     <div className="mt-2"><UndoButton onUndo={() => onChoose(null)} /></div>
   </div>;
-  return <div className={`${box} flex items-center gap-3`}>
+  return <div data-clarity-mask="True" className={`${box} flex items-center gap-3`}>
     <div className="min-w-0 flex-1">
       <p className={heading}>{insight.decision_reminder ? 'Past decision' : 'A pattern in your notes'}</p>
       <p className="mt-1 text-[15px] font-semibold leading-relaxed text-[#4f3f0c]">{plainNoteText(insight.action)}</p>
@@ -3873,7 +3886,7 @@ function RelatedNotesList({ heading, results, notesById, onOpen }: {
         const reason = result.explanation.trim();
         const openAtQuote = () => { track('related_note_opened', { shared: Boolean(relatedNote?.vault_id) }); onOpen(result.note_id, quote); };
         return <li key={result.note_id} className="flex flex-col gap-2">
-          <p className="text-[16px] leading-[1.75] text-[#6E6E74]">
+          <p data-clarity-mask="True" className="text-[16px] leading-[1.75] text-[#6E6E74]">
             {quote
               ? <span role="button" tabIndex={0} onClick={openAtQuote} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openAtQuote(); } }} title="Open the note at these words" className={`cursor-pointer rounded-sm font-semibold text-[#1B1B1F] underline decoration-2 underline-offset-4 [box-decoration-break:clone] hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${SUGGESTION_STYLES.solution.quote}`}>“{quote}”</span>
               : <span className="text-[#2B2B2E]">{summary}</span>}
@@ -3919,7 +3932,7 @@ function SuggestionCard({ insight, kind, decision, notesById, trigger, outbound 
     : outbound && kind === 'helps' ? 'Helps an earlier note'
       : style.label;
   return (
-    <section aria-label={`${style.label} suggestion`} className={`rounded-xl border bg-white shadow-sm ${style.border} ${compact ? 'p-4' : 'p-6'}`}>
+    <section data-clarity-mask="True" aria-label={`${style.label} suggestion`} className={`rounded-xl border bg-white shadow-sm ${style.border} ${compact ? 'p-4' : 'p-6'}`}>
       <div className="flex items-center justify-between gap-2">
         <p className="flex min-w-0 items-center gap-2"><span className={`shrink-0 rounded-md px-2 py-1 text-xs font-medium ${style.badge}`}>{badgeLabel}</span></p>
         {kind === 'contradiction' && onChoose && !decision && <button type="button" onClick={(event) => { event.stopPropagation(); onChoose('rejected'); }} aria-label="Dismiss" title="Dismiss" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#999] hover:bg-[#f5f5f5] hover:text-[#555]"><X className="h-4 w-4" /></button>}
@@ -4118,7 +4131,7 @@ function DesignEvidence({ view, cited, onOpenSource }: { view: CardView; cited: 
   const noteLink = (note: Note) => <button key={note.id} type="button" onClick={(event) => { event.stopPropagation(); onOpenSource(note.id); }} className="text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">
     {note.shared_by ? `${note.shared_by}’s ` : ''}{noteLabel(note)} · {formatDate(note.created_at)} ↗
   </button>;
-  if (view.item.decision_reminder) return <div className="flex flex-col items-start gap-1.5">{cited.map(noteLink)}</div>;
+  if (view.item.decision_reminder) return <div data-clarity-mask="True" className="flex flex-col items-start gap-1.5">{cited.map(noteLink)}</div>;
   // Each note on its own: what part it plays, its words and why it came back,
   // then the note itself (decided Nov 26, from the cofounder's card design).
   const evidence = (view.item.evidence ?? []).flatMap((entry) => {
@@ -4139,7 +4152,7 @@ function DesignEvidence({ view, cited, onOpenSource }: { view: CardView; cited: 
       {rest.length > 0 && <div className="flex flex-col items-start gap-1.5">{rest.map(noteLink)}</div>}
     </section>;
   }
-  return <section className="flex flex-col gap-3">
+  return <section data-clarity-mask="True" className="flex flex-col gap-3">
     <h2 className="text-[13px] font-normal text-[#6B6B70]">Your words and why it relates</h2>
     <p className="text-[16px] leading-[1.75] text-[#6E6E74] [&_[role=button]]:text-[#1B1B1F]"><InsightSentence insight={view.item} kind={view.kind} onOpenSource={onOpenSource} /></p>
     <div className="flex flex-col items-start gap-1.5">
@@ -4165,7 +4178,7 @@ function DesignPanelBar({ position, total, refreshing, onPrev, onNext, onRefresh
   // On a phone the row holds the arrows between cards and searching again,
   // which the note's header no longer has; the grey bar above collapses the
   // sheet (decided Nov 25).
-  if (sheet) return <div className="flex shrink-0 items-center justify-end pb-1 pl-5 pr-3">
+  if (sheet) return <div data-clarity-unmask="True" className="flex shrink-0 items-center justify-end pb-1 pl-5 pr-3">
     {total > 1 && <div className="mr-auto flex items-center">
       <button type="button" onClick={onPrev} aria-label="Previous suggestion" className="flex h-10 w-9 items-center justify-center text-[#55555B]"><ChevronLeft className="h-4 w-4" /></button>
       <span className="text-[13px] text-[#55555B]">{position + 1} of {total}</span>
@@ -4173,7 +4186,7 @@ function DesignPanelBar({ position, total, refreshing, onPrev, onNext, onRefresh
     </div>}
     <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Search again" title="Search again" className="flex h-10 w-10 items-center justify-center rounded-xl text-[#55555B] disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /></button>
   </div>;
-  return <div className="flex shrink-0 items-center justify-end gap-3 px-6 pt-4 sm:px-8">
+  return <div data-clarity-unmask="True" className="flex shrink-0 items-center justify-end gap-3 px-6 pt-4 sm:px-8">
     {total > 1 && <div className="mr-auto flex items-center gap-0.5">
       <button type="button" onClick={onPrev} aria-label="Previous suggestion in this note" className="flex h-9 w-9 items-center justify-center rounded-[10px] text-[#55555B] hover:bg-white"><ChevronLeft className="h-4 w-4" /></button>
       <span className="min-w-[48px] text-center text-[13px] text-[#55555B]">{position + 1} of {total}</span>
@@ -4225,7 +4238,7 @@ function DesignSuggestionPanel({ view, position, total, notesById, outbound, ref
     <button type="button" onClick={() => onChoose(synthesis.dismiss)} className={`flex items-center justify-center border border-[#D6D6DB] bg-white font-medium text-[#2B2B2E] hover:border-[#b9b9c0] ${sheet ? 'min-h-[48px] flex-1 rounded-xl text-base' : 'min-h-[44px] min-w-[130px] rounded-[10px] px-[18px] text-[15px]'}`}>Dismiss</button>
   </> : null;
 
-  return <div className="flex min-h-0 flex-1 flex-col">
+  return <div data-clarity-mask="True" className="flex min-h-0 flex-1 flex-col">
     <DesignPanelBar position={position} total={total} refreshing={refreshing} onPrev={onPrev} onNext={onNext} onRefresh={onRefresh} onHide={onHide} sheet={sheet} />
 
     <div className={`min-h-0 flex-1 overflow-y-auto ${sheet ? 'px-5 pb-6 pt-2' : 'px-6 pb-10 pt-4 sm:px-12'}`}>
@@ -4267,7 +4280,7 @@ function DesignSuggestionPanel({ view, position, total, notesById, outbound, ref
             <button type="button" aria-pressed={bothOpen} onClick={() => setBothOpen(true)} className="min-h-[40px] self-center rounded-lg px-3.5 text-sm font-medium" style={bothOpen ? { background: '#FFFFFF', color: tone.ink } : { color: '#55555B' }}>Both are true</button>
             {bothOpen && <div className="mt-1 flex flex-col gap-2">
               <label htmlFor={`both-why-${view.id}`} className="text-[13px] text-[#55555B]">Why are both true?</label>
-              <textarea id={`both-why-${view.id}`} autoFocus value={bothText} onChange={(event) => setBothText(event.target.value)} placeholder="Write how both can be true at the same time…" className="min-h-[90px] resize-y rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 py-3 text-[15px] leading-normal text-[#2B2B2E] outline-none focus:border-[#b9b9c0]" />
+              <textarea data-clarity-mask="True" id={`both-why-${view.id}`} autoFocus value={bothText} onChange={(event) => setBothText(event.target.value)} placeholder="Write how both can be true at the same time…" className="min-h-[90px] resize-y rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 py-3 text-[15px] leading-normal text-[#2B2B2E] outline-none focus:border-[#b9b9c0]" />
               <button type="button" onClick={() => onChoose('both', bothText.trim())} className="min-h-[40px] min-w-[140px] self-start rounded-[10px] px-[18px] text-sm font-semibold text-white" style={{ background: tone.ink }}>Save</button>
             </div>}
           </section>}
@@ -4303,7 +4316,7 @@ function DesignDrop({ view, notesById, outbound, onUndo, onOpenSource }: {
   const synthesis = designSynthesis(view, source, cited.length, outbound);
   const choice = view.decision?.choice;
   const works = choice === 'merged' && view.decision?.text ? plainNoteText(view.decision.text) : synthesis?.works ?? '';
-  return <div className="mb-1.5 mt-[18px] flex flex-col gap-[22px] border-y border-[#EEEEF0] bg-[#F7F7F8] py-8 pr-2 [clip-path:inset(0_-100vw)]" style={{ boxShadow: '0 0 0 100vw #F7F7F8' }}>
+  return <div data-clarity-mask="True" className="mb-1.5 mt-[18px] flex flex-col gap-[22px] border-y border-[#EEEEF0] bg-[#F7F7F8] py-8 pr-2 [clip-path:inset(0_-100vw)]" style={{ boxShadow: '0 0 0 100vw #F7F7F8' }}>
     <section aria-label="Synthesis" className="flex flex-col gap-2.5 rounded-xl border bg-white px-[22px] py-5" style={{ borderColor: tone.soft }}>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[13px] font-semibold" style={{ color: tone.ink }}>{synthesis?.label ?? 'Contradiction'}</span>
@@ -4342,7 +4355,7 @@ function DesignReadingView({ notes, index, focus, relevanceFor, onIndex, onClose
     <div className="flex min-h-0 max-w-[644px] flex-1 flex-col gap-[26px] overflow-y-auto pr-3">
       <div className="flex flex-col gap-1.5">
         <span className="flex min-h-[32px] items-center text-sm text-[#6B6B70]">{fullNoteDate(note.created_at)} · {note.shared_by ? `Shared by ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span>
-        <h2 className="text-[30px] font-semibold leading-tight text-[#2B2B2E]">{content.title || 'Untitled note'}</h2>
+        <h2 data-clarity-mask="True" className="text-[30px] font-semibold leading-tight text-[#2B2B2E]">{content.title || 'Untitled note'}</h2>
       </div>
       {content.body && <div className="text-[19px] leading-[1.65] text-[#3A3A40]"><RetrievalMatchedBody text={content.body} matchedText={matched} label={focusInBody ? 'Quoted in your card' : 'Used for retrieval'} /></div>}
       {why && <section aria-label="Why it came back" className="flex flex-col gap-2 rounded-xl border border-[#E2B93B] bg-white px-5 py-[18px]">
@@ -4390,7 +4403,7 @@ function GoalPrompt({ domainTitle, suggestions, onPick, onDismiss }: {
   domainTitle: string; suggestions: string[]; onPick: (goal: string) => void; onDismiss: () => void;
 }) {
   return (
-    <section aria-label={`Goal for ${domainTitle}`} className="rounded-xl border border-dashed border-[#d5d9e3] bg-white/60 p-5 text-left">
+    <section data-clarity-mask="True" aria-label={`Goal for ${domainTitle}`} className="rounded-xl border border-dashed border-[#d5d9e3] bg-white/60 p-5 text-left">
       <p className="text-sm font-medium text-[#333]">What’s {domainTitle} for?</p>
       <p className="mt-1 text-xs leading-relaxed text-[#888]">Pick one and Ocreda will look for notes that move you toward it.</p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -4417,7 +4430,7 @@ function AnnotationFlip({ summary, relevance, flipped, onFlip }: {
     { key: 'summary', label: 'Summary', text: summary, action: 'Why it’s relevant', hidden: !flipped, back: true, panel: 'bg-[#f4f7ff]', labelColor: 'text-[#8ba0d8]', textColor: 'text-[#5d6b85]' },
   ];
   return (
-    <div className="mt-2.5 [perspective:900px]">
+    <div data-clarity-mask="True" className="mt-2.5 [perspective:900px]">
       <div className={`grid transition-transform duration-500 ease-out [transform-style:preserve-3d] motion-reduce:transition-none ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
         {faces.map((face) => (
           <div
@@ -4466,7 +4479,7 @@ function SearchProgress({ notes, progress }: { notes: Note[]; progress: Relevanc
   const title = titles.length ? titles[tick % titles.length] : '';
 
   return (
-    <div className="mb-3">
+    <div data-clarity-mask="True" className="mb-3">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="flex items-center gap-2 text-[#555]">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#477bea]" />
@@ -4498,9 +4511,9 @@ function MuseEditor({ state, saving, error, onChange, onClose, onSave }: {
           <h2 className="text-xl font-semibold text-[#222]">{state.originalTitle ? 'Edit Domain' : 'Create a Domain'}</h2>
           <p className="mt-1 text-sm leading-relaxed text-[#777]">Give it one clear goal. Ocreda uses that goal to decide which notes can help.</p>
           <label htmlFor="muse-title" className="mt-7 block text-sm font-medium text-[#333]">Domain name</label>
-          <input autoFocus id="muse-title" maxLength={80} required value={state.title} onChange={(event) => onChange({ ...state, title: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); document.getElementById('muse-description')?.focus(); } }} placeholder="e.g. Launch Ocreda" aria-label="Domain title" className="mt-2 w-full rounded-lg border border-[#d9dce3] bg-[#fafafb] px-4 py-3 text-base font-medium text-[#333] outline-none placeholder:font-normal placeholder:text-[#aaa] focus:border-[#477bea] focus:ring-2 focus:ring-[#477bea]/15" />
+          <input data-clarity-mask="True" autoFocus id="muse-title" maxLength={80} required value={state.title} onChange={(event) => onChange({ ...state, title: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); document.getElementById('muse-description')?.focus(); } }} placeholder="e.g. Launch Ocreda" aria-label="Domain title" className="mt-2 w-full rounded-lg border border-[#d9dce3] bg-[#fafafb] px-4 py-3 text-base font-medium text-[#333] outline-none placeholder:font-normal placeholder:text-[#aaa] focus:border-[#477bea] focus:ring-2 focus:ring-[#477bea]/15" />
           <label htmlFor="muse-description" className="mt-6 block text-sm font-medium text-[#333]">What is the clear goal of this Domain?</label>
-          <textarea id="muse-description" maxLength={600} required value={state.description} onChange={(event) => onChange({ ...state, description: event.target.value })} placeholder="e.g. Get the first 10 paying users and learn why they stay." aria-label="Domain goal" className="mt-2 h-[190px] w-full resize-none rounded-lg border border-[#d9dce3] bg-[#fafafb] p-4 text-base leading-relaxed text-[#555] outline-none placeholder:text-[#aaa] focus:border-[#477bea] focus:ring-2 focus:ring-[#477bea]/15" />
+          <textarea data-clarity-mask="True" id="muse-description" maxLength={600} required value={state.description} onChange={(event) => onChange({ ...state, description: event.target.value })} placeholder="e.g. Get the first 10 paying users and learn why they stay." aria-label="Domain goal" className="mt-2 h-[190px] w-full resize-none rounded-lg border border-[#d9dce3] bg-[#fafafb] p-4 text-base leading-relaxed text-[#555] outline-none placeholder:text-[#aaa] focus:border-[#477bea] focus:ring-2 focus:ring-[#477bea]/15" />
         </div>
         <button type="button" onClick={onSave} disabled={saving || !state.title.trim() || !state.description.trim()} className="mx-auto mt-6 flex h-10 w-[190px] max-w-[80vw] items-center justify-center rounded-md bg-[#477bea] text-white hover:bg-[#3d6ed7] disabled:cursor-not-allowed disabled:opacity-45">{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save Domain'}</button>
         {error && <p role="alert" className="mt-3 text-center text-sm text-red-600">{error}</p>}
@@ -4518,8 +4531,8 @@ function ProjectEditor({ state, error, onChange, onClose, onSave }: {
       <div className="relative w-[min(92vw,570px)] rounded-xl border-[8px] border-[#f4f4f6] bg-white p-6 shadow-2xl">
         <button type="button" onClick={onClose} aria-label="Close project editor" className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-md text-[#777] hover:bg-[#f4f4f4]"><X className="h-5 w-5" /></button>
         <h2 className="mb-7 text-sm font-normal text-[#999]">{state.project ? 'Edit project' : 'New project'}</h2>
-        <input autoFocus maxLength={80} value={state.title} onChange={(event) => onChange({ ...state, title: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); descriptionRef.current?.focus(); } }} placeholder="Project title" aria-label="Project title" className="w-full border-b border-[#ddd] bg-transparent px-1 pb-3 text-2xl font-semibold text-[#333] outline-none focus:border-[#477bea]" />
-        <textarea ref={descriptionRef} maxLength={500} value={state.description} onChange={(event) => onChange({ ...state, description: event.target.value })} placeholder="What will you explore or write about in this project?" aria-label="Project description" className="mt-7 h-44 w-full resize-none rounded-md bg-[#f7f7f9] p-5 text-sm leading-relaxed text-[#555] outline-none placeholder:text-[#aaa] focus:ring-2 focus:ring-[#477bea]/20" />
+        <input data-clarity-mask="True" autoFocus maxLength={80} value={state.title} onChange={(event) => onChange({ ...state, title: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); descriptionRef.current?.focus(); } }} placeholder="Project title" aria-label="Project title" className="w-full border-b border-[#ddd] bg-transparent px-1 pb-3 text-2xl font-semibold text-[#333] outline-none focus:border-[#477bea]" />
+        <textarea data-clarity-mask="True" ref={descriptionRef} maxLength={500} value={state.description} onChange={(event) => onChange({ ...state, description: event.target.value })} placeholder="What will you explore or write about in this project?" aria-label="Project description" className="mt-7 h-44 w-full resize-none rounded-md bg-[#f7f7f9] p-5 text-sm leading-relaxed text-[#555] outline-none placeholder:text-[#aaa] focus:ring-2 focus:ring-[#477bea]/20" />
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
         <button type="button" onClick={onSave} disabled={!state.title.trim()} className="ml-auto mt-6 flex h-9 w-32 items-center justify-center rounded-md bg-[#477bea] text-sm text-white hover:bg-[#3d6ed7] disabled:opacity-40">Save</button>
       </div>

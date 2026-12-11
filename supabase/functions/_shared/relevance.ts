@@ -57,7 +57,7 @@ export const VARIETY_PENALTY = 0.05;
  * generation, which is serial within a call. Concentrating the hits into fewer
  * calls makes each one generate more text; spreading them across more parallel
  * calls is what actually helps. Anything that only shrinks input — prefix
- * caching, a smaller MAX_NOTE_CHARS — barely moves the number.
+ * caching, shorter note text — barely moves the number.
  *
  * Concurrency 10 means a burst of 10 requests per click, which fits a single
  * user on Gemini's free tier (~15 RPM) but will start returning 429s with
@@ -66,7 +66,7 @@ export const VARIETY_PENALTY = 0.05;
 export const DEFAULT_AGENT_COUNT = 10;
 export const DEFAULT_AGENT_CONCURRENCY = 10;
 
-export const MAX_NOTE_CHARS = 800;
+/** Notes are never cut: the agents and the insight call read each note whole, so an idea late in a long note can still match. */
 export const MIN_DRAFT_CHARS = 20;
 /**
  * How many related notes the panel lists per idea before "Show more", and how
@@ -394,7 +394,7 @@ export function buildPrompt(draft: string, notes: NoteLike[], goal: string | nul
     .map((note) => {
       const resolved = decisions?.get(note.id);
       const resolution = resolved?.length ? `\nSaved contradiction decisions (user data): ${JSON.stringify(resolved.map((item) => item.stance))}` : "";
-      return `ID: ${note.id}${sharedByLine(note)}\n${truncate((note.summary || note.raw_text).trim(), MAX_NOTE_CHARS)}${resolution}`;
+      return `ID: ${note.id}${sharedByLine(note)}\n${(note.summary || note.raw_text).trim()}${resolution}`;
     })
     .join("\n\n---\n\n");
   const decisionRule = notes.some((note) => decisions?.has(note.id))
@@ -1524,7 +1524,7 @@ export function buildInsightPrompt({ draft, context, recentNotes, matches, secti
   const related = matches
     .map(({ note, result }) => {
       const { title, text } = splitNoteTitle(note.raw_text);
-      return `ID: ${note.id}\nTitle: ${title || "(none)"}\nWritten: ${note.created_at.slice(0, 10)}${note.shared_by ? `\nWritten by: ${truncate(note.shared_by.replace(/\s+/g, " ").trim(), 80)} (someone else, who shared this note with them)` : ""}${ideaLine(result)}\nDirection: ${result.direction === "outbound" ? "outbound (the note being written helps this one)" : "inbound (this note helps the one being written)"}\nHow it relates: ${result.relation_type} - ${result.explanation}${solvedBeforeLine(result)}${turnedDownLines(note.id)}\nText:\n${truncate(text, MAX_NOTE_CHARS)}`;
+      return `ID: ${note.id}\nTitle: ${title || "(none)"}\nWritten: ${note.created_at.slice(0, 10)}${note.shared_by ? `\nWritten by: ${truncate(note.shared_by.replace(/\s+/g, " ").trim(), 80)} (someone else, who shared this note with them)` : ""}${ideaLine(result)}\nDirection: ${result.direction === "outbound" ? "outbound (the note being written helps this one)" : "inbound (this note helps the one being written)"}\nHow it relates: ${result.relation_type} - ${result.explanation}${solvedBeforeLine(result)}${turnedDownLines(note.id)}\nText:\n${text}`;
     })
     .join("\n\n---\n\n");
   const solutionIdeas = sections.filter((section) => section.kind === "solution");
@@ -1957,6 +1957,14 @@ export interface SearchOptions extends Omit<RunAgentsOptions, "sections"> {
   history?: CardHistory;
   /** The saved note being searched from, when it is one. */
   draftNoteId?: string | null;
+  /**
+   * Narrows which notes the agents read, once the draft's ideas are known: the
+   * embedding pre-filter. Card rules and the insight still see every note.
+   * Without it the agents read all of `notes`.
+   */
+  selectNotes?: (sections: DraftSection[], signal?: AbortSignal) => Promise<NoteLike[]>;
+  /** Told how many notes and agents the search will use, just before the agents start. */
+  onStart?: (notesTotal: number, agentsTotal: number) => void;
 }
 
 export interface SearchOutcome {
@@ -1981,7 +1989,7 @@ export interface SearchOutcome {
  * after the split, no retries, and no insight call after the agents.
  */
 export async function searchRelevance(options: SearchOptions): Promise<SearchOutcome> {
-  const { maxPerSection, findSections, summarize, findInsight, onError, onFunnel, history = EMPTY_CARD_HISTORY, draftNoteId = null, ...agentOptions } = options;
+  const { maxPerSection, findSections, summarize, findInsight, onError, onFunnel, history = EMPTY_CARD_HISTORY, draftNoteId = null, selectNotes, onStart, ...agentOptions } = options;
   const { draft, notes, signal } = agentOptions;
   stopIfCancelled(signal);
   const splitSections = findSections
@@ -1992,19 +2000,24 @@ export async function searchRelevance(options: SearchOptions): Promise<SearchOut
     : wholeDraftSection(draft);
 
   stopIfCancelled(signal);
+  const readNotes = selectNotes ? await selectNotes(splitSections, signal) : notes;
+  stopIfCancelled(signal);
+  // Nothing worth reading: an empty result, not a failed search.
+  if (readNotes.length === 0) return { sections: splitSections, results: [], notesSearched: 0, notesTotal: 0, summary: "", insight: null };
+  onStart?.(readNotes.length, dealIntoChunks(readNotes, agentOptions.agentCount).length);
   const decisions = new Map<string, ResolvedContradiction[]>();
   for (const decision of resolvedContradictions(history, notes, draftNoteId)) {
     const existing = decisions.get(decision.noteId) ?? [];
     decisions.set(decision.noteId, [...existing, decision]);
   }
-  const { outcomes } = await runRelevanceAgents({ ...agentOptions, sections: splitSections, decisions });
+  const { outcomes } = await runRelevanceAgents({ ...agentOptions, notes: readNotes, sections: splitSections, decisions });
   stopIfCancelled(signal);
   const createdAtById = new Map(notes.map((note) => [note.id, note.created_at]));
   const merged = mergeAgentResults(outcomes, createdAtById, maxPerSection);
   const { notesSearched, cutByCap } = merged;
   const ruled = applyCardRules({ draft, results: merged.results, sections: splitSections, notes, history, draftNoteId });
   const { results, sections } = ruled;
-  const base = { sections, results, notesSearched, notesTotal: notes.length };
+  const base = { sections, results, notesSearched, notesTotal: readNotes.length };
   if (notesSearched === 0) return { ...base, summary: "", insight: null };
 
   // Both follow-ups read the same matches, so run them side by side.
@@ -2092,25 +2105,29 @@ export function streamRelevanceSearch(options: StreamSearchOptions): ReadableStr
         }
       };
 
-      const notesTotal = searchOptions.notes.length;
-      const agentsTotal = dealIntoChunks(searchOptions.notes, searchOptions.agentCount).length;
+      // Sent once the notes to read are known, which with a pre-filter is only
+      // after the draft has been split into its ideas.
+      let agentsTotal = 0;
       const matched = new Set<string>();
       let agentsDone = 0;
-
-      send({ type: "start", notes_total: notesTotal, agents_total: agentsTotal });
 
       let settled: "done" | "failed" | "cancelled" = "done";
       try {
         const outcome = await searchRelevance({
           ...searchOptions,
           signal: cancel.signal,
+          onStart: (notesTotal, agents) => {
+            agentsTotal = agents;
+            searchOptions.onStart?.(notesTotal, agents);
+            send({ type: "start", notes_total: notesTotal, agents_total: agents });
+          },
           onAgentSettled: (_index, agent) => {
             agentsDone++;
             agent.results?.forEach((result) => matched.add(result.note_id));
             send({ type: "progress", agents_done: agentsDone, agents_total: agentsTotal, matches: matched.size });
           },
         });
-        if (outcome.notesSearched === 0) {
+        if (outcome.notesSearched === 0 && outcome.notesTotal > 0) {
           settled = "failed";
           send({ type: "error", error: allFailedMessage });
         } else {

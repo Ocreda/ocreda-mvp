@@ -271,7 +271,7 @@ export default function NoteImporter({
         <div className="mt-5 max-h-[300px] space-y-3 overflow-y-auto pr-1">
           {domainDrafts.map((domain, index) => (
             <div key={domain.key} className="relative rounded-xl border border-[#e2e4e9] bg-[#fafafb] p-3">
-              <input
+              <input data-clarity-mask="True"
                 autoFocus={index === 0}
                 maxLength={80}
                 value={domain.title}
@@ -280,7 +280,7 @@ export default function NoteImporter({
                 aria-label={`Domain ${index + 1} name`}
                 className="w-[calc(100%-32px)] bg-transparent text-sm font-semibold outline-none placeholder:font-normal placeholder:text-[#aaa]"
               />
-              <textarea
+              <textarea data-clarity-mask="True"
                 maxLength={600}
                 value={domain.description}
                 onChange={(event) => setDomainDrafts((current) => current.map((item) => item.key === domain.key ? { ...item, description: event.target.value } : item))}
@@ -432,14 +432,14 @@ export default function NoteImporter({
             {selectedFiles.map((file) => (
               <details key={file.key} className="rounded-md border border-border bg-card">
                 <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
-                  <span className="break-all">{file.fileName}</span>
+                  <span data-clarity-mask="True" className="break-all">{file.fileName}</span>
                   <span className="ml-2 font-normal text-muted-foreground">
                     {file.extractionMethod === 'ocr' ? 'OCR' : file.extractionMethod === 'document' ? 'extracted' : 'exact'}
                     {file.writtenAt && ` · dated ${new Date(file.writtenAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`}
                   </span>
                 </summary>
                 <div className="border-t border-border p-2">
-                  <textarea
+                  <textarea data-clarity-mask="True"
                     value={file.rawText}
                     onChange={(event) => {
                       const rawText = event.target.value;

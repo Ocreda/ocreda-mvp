@@ -60,7 +60,7 @@ The share page (`components/SharedLink.tsx`): the button reads "Add to my notes"
 In `find-relevant-notes` and the semantic SQL functions (`match_notes_semantic`, the wide stage-3 search):
 
 - **Notes searched:** your own notes (`vault_id is null`), plus notes from vaults with `use_in_retrieval = true`.
-- **Your own notes always come first.** They fill the 1000-note budget before any shared note. Shared notes take what's left, newest first. Without this, a large vault would push your own older notes out of the search.
+- **Every note is searched, with no cap.** Your own notes come first, then every shared note, newest first. (Until Dec 2026 there was a 1000-note budget that shared notes filled after your own.)
 - **Each shared note carries its source** (vault name) into the prompts, so the agents and the card writer know who wrote it.
 - **No search on a shared note.** The app never offers "Find relevant notes" or an automatic search on a vault note. The function also refuses a search whose `exclude_note_id` is a vault note.
 - **No outbound cards onto a shared note.** "Your new note solves / helps an earlier note" marks that earlier note, so those relations are dropped when the earlier note is shared. Only your own notes can be marked.

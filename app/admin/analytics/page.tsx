@@ -135,7 +135,7 @@ export default function AdminAnalyticsPage() {
     <div className="min-h-screen bg-background">
       <Navigation />
       <SidebarMain>
-        <div className="mx-auto max-w-6xl px-4 pb-24 pt-4 sm:px-6 sm:pt-10">
+        <div data-clarity-mask="True" className="mx-auto max-w-6xl px-4 pb-24 pt-4 sm:px-6 sm:pt-10">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Analytics</h1>

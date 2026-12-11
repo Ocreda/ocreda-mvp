@@ -90,7 +90,7 @@ export default function Navigation() {
             className="flex items-center gap-2 text-muted-foreground/45 hover:text-muted-foreground transition-colors"
           >
             <User className="w-3.5 h-3.5 flex-shrink-0" />
-            <span className="text-[12px] truncate">
+            <span data-clarity-mask="True" className="text-[12px] truncate">
               {displayName || user.email?.split('@')[0] || 'Account'}
             </span>
           </Link>

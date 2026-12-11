@@ -251,6 +251,30 @@ test('stream reports start, one progress per agent, then done', async () => {
   assert.deepStrictEqual(events[4].coverage, { notes_searched: 6, notes_total: 6, complete: true });
 });
 
+test('pre-filter: agents read only the selected notes, and start reports that count', async () => {
+  const all = ids(6);
+  const read = [];
+  const events = await readEvents(streamRelevanceSearch(streamOptions({
+    notes: all,
+    selectNotes: async (sections) => { assert.ok(sections.length > 0); return all.slice(0, 2); },
+    generate: (prompt) => { read.push(...[...prompt.matchAll(/^ID: (\S+)$/gm)].map((m) => m[1])); return matchEveryNote(prompt); },
+  })));
+  assert.deepStrictEqual(events[0], { type: 'start', notes_total: 2, agents_total: 2 });
+  assert.deepStrictEqual(read.sort(), all.slice(0, 2).map((n) => n.id).sort());
+  assert.deepStrictEqual(events.at(-1).coverage, { notes_searched: 2, notes_total: 2, complete: true });
+});
+
+test('pre-filter: picking no notes is an empty result, not an outage', async () => {
+  let calls = 0;
+  const events = await readEvents(streamRelevanceSearch(streamOptions({
+    selectNotes: async () => [],
+    generate: (prompt) => { calls++; return matchEveryNote(prompt); },
+  })));
+  assert.strictEqual(calls, 0);
+  assert.deepStrictEqual(events.map((e) => e.type), ['done']);
+  assert.deepStrictEqual(events[0].results, []);
+});
+
 test('stream includes a combined summary of the final matches', async () => {
   const events = await readEvents(streamRelevanceSearch(streamOptions({
     summarize: async (results) => `Summary of ${results.length} notes`,

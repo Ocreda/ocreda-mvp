@@ -149,7 +149,7 @@ export default function NotePopup({
     : 'relative flex h-[82vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl bg-card shadow-2xl';
 
   return (
-    <div
+    <div data-clarity-mask="True"
       className={shellClass}
       role="dialog"
       aria-modal="true"

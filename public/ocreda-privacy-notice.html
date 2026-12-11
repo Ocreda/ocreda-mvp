@@ -93,8 +93,8 @@ footer.doc p{margin:0 0 .5rem}
     <p class="entity">Ocreda, Inc., a Delaware corporation</p>
     <p class="meta">
       <span class="pill beta">Beta &mdash; pre-release software</span>
-      <span class="pill">Effective November 20, 2026</span>
-      <span class="pill">Version Beta 2.0</span>
+      <span class="pill">Effective January 8, 2027</span>
+      <span class="pill">Version Beta 2.1</span>
     </p>
   </header>
 
@@ -102,6 +102,7 @@ footer.doc p{margin:0 0 .5rem}
     <h2>The short version</h2>
     <p>Ocreda stores the notes you write and reads them automatically so it can show you older notes while you write. To do that, it sends your note text to two US companies: Supabase, which hosts the database, and Anthropic, which runs the Claude AI model that identifies connections. No human at Ocreda reads your notes as a matter of course.</p>
 <p>We do not sell your notes. We do not use them to train AI models. We do not have advertising or data partners.</p>
+<p>We record how you use the app (which features, when, and for how long) to see what is useful and improve it. We also use Microsoft Clarity, which records sessions with everything you write hidden: it sees clicks, scrolling, layout and the app&rsquo;s own buttons and labels, never your notes, your name, or your email.</p>
 <p>The beta is open to adults almost everywhere, but not in Europe or the UK. Everything is stored in the United States wherever you are.</p>
 <p>This is unreleased software. Keep your own copies of anything you care about.</p>
 <p>You can delete everything at any time by writing to hello@ocreda.com.</p>
@@ -148,6 +149,8 @@ United States</p>
 <li>Embeddings, which are numerical representations derived from your note text and used to find similar material</li>
 <li>Which notes the Service surfaced to you, and whether you opened, dismissed, or ignored each one</li>
 <li>Timestamps for notes, edits, and sessions</li>
+<li>Usage events, linked to your Account: which features you use (for example, writing or opening a note, running a search, accepting or dismissing a suggestion, sharing), when, and how long you are actively using the app. These never include the text of your notes.</li>
+<li>Session recordings made by Microsoft Clarity: clicks, taps, scrolling, mouse movement, the layout of the pages you visit, and device, browser and approximate location details. Everything you write or that identifies you is masked before it is recorded, so recordings do not contain your notes, note titles, domain names, suggestions drawn from your notes, chat, searches, your name, your email address, or your picture. The app&rsquo;s own interface text, such as buttons, menus and headings, is recorded. See Section 12.</li>
 <li>Basic technical logs: IP address, browser type, and error records, kept for security and debugging</li>
 </ul>
 <p><strong>What we do not collect</strong></p>
@@ -197,6 +200,12 @@ United States</p>
 <td>Processes subscription payments</td>
 <td>United States</td>
 </tr>
+<tr class="even">
+<td><strong>Microsoft Corporation</strong></td>
+<td>Session recordings with everything you write masked: clicks, scrolling, mouse movement, page layout, the app&rsquo;s own interface text, and device and browser details. Not your notes, name, or email.</td>
+<td>Runs Microsoft Clarity, which shows us how the app is used so we can find what is confusing or broken. Microsoft also handles this data as described in the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</td>
+<td>United States</td>
+</tr>
 </tbody>
 </table>
 <p>This list is complete as of the Effective Date. If we add or change a subprocessor we will update this notice and email you before the change takes effect.</p>
@@ -205,7 +214,7 @@ United States</p>
 </div>
 </details><details class="sec" id="s5" open>
   <summary><span class="num" aria-hidden="true">5</span><span class="stitle">Where Your Data Is and International Transfers</span><span class="chev" aria-hidden="true">+</span></summary>
-  <div class="body"><p>All data is stored and processed in the <strong>United States</strong>. All three of our subprocessors are United States companies operating United States infrastructure for this purpose.</p>
+  <div class="body"><p>All data is stored and processed in the <strong>United States</strong>. All of our subprocessors are United States companies operating United States infrastructure for this purpose.</p>
 <p><strong>This is true wherever you live.</strong> If you are in Canada, Latin America, Asia, Africa, Australia, or anywhere else we serve, your notes are transferred to and stored in the United States. United States law, including lawful government requests, applies to data held there. If that is not acceptable to you, do not use the Service.</p>
 <p>We do not offer the Service in the European Economic Area, the United Kingdom, or Switzerland, because we have not put the transfer safeguards those jurisdictions require in place. Section 5.2 of the Terms of Service says the same.</p>
 </div>
@@ -241,7 +250,7 @@ United States</p>
 </tr>
 <tr class="odd">
 <td style="text-align: left;">Improving the product</td>
-<td style="text-align: left;">Aggregate, non-identifying usage measurements, and any feedback you volunteer</td>
+<td style="text-align: left;">Usage events linked to your Account (which features are used, how often, and for how long), session recordings with everything you write masked, and any feedback you volunteer</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Legal compliance</td>
@@ -321,6 +330,14 @@ United States</p>
 <td style="text-align: left;">While your Account is open</td>
 </tr>
 <tr class="odd">
+<td style="text-align: left;">Usage events</td>
+<td style="text-align: left;">While your Account is open</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Session recordings (Microsoft Clarity)</td>
+<td style="text-align: left;">Kept by Microsoft on Clarity&rsquo;s schedule, currently up to 30 days for recordings and up to 13 months for aggregate measurements. They are not linked to your Account, so closing it does not remove them early.</td>
+</tr>
+<tr class="odd">
 <td style="text-align: left;">Technical and security logs</td>
 <td style="text-align: left;">90 days</td>
 </tr>
@@ -330,18 +347,21 @@ United States</p>
 </tr>
 </tbody>
 </table>
-<p><strong>When you delete.</strong> Deleting a note removes it and its embedding from active systems immediately. Closing your Account removes all of your content, embeddings, and interaction records from active systems <strong>within thirty (30) days</strong>, and from backups <strong>within ninety (90) days</strong>, after which no copy remains.</p>
-<p>These are the only retention periods that apply. Section 8.4 of the Terms of Service states the same figures.</p>
+<p><strong>When you delete.</strong> Deleting a note removes it and its embedding from active systems immediately. Closing your Account removes all of your content, embeddings, interaction records, and usage events from active systems <strong>within thirty (30) days</strong>, and from backups <strong>within ninety (90) days</strong>, after which no copy remains. The one exception is Clarity session recordings: they are not linked to your Account, so they expire on the schedule in the table above.</p>
+<p>These are the only retention periods that apply. Section 8.4 of the Terms of Service states the same deletion periods for your content; the Clarity period above applies only to session recordings.</p>
 <p><strong>One exception.</strong> If we are subject to a legal hold or an active law enforcement request, we may retain the specific data covered by it for as long as legally required. We will tell you if this affects your deletion request, unless we are legally prohibited from doing so.</p>
 </div>
 </details><details class="sec" id="s12" open>
   <summary><span class="num" aria-hidden="true">12</span><span class="stitle">Cookies</span><span class="chev" aria-hidden="true">+</span></summary>
-  <div class="body"><p>We use only what is needed to run the Service:</p>
+  <div class="body"><p>We use the following cookies and similar storage. The first two are needed to run the Service; the third is not:</p>
 <ul>
 <li><strong>Essential cookies</strong>, which keep you signed in and protect against cross-site request forgery</li>
 <li><strong>Functional storage</strong>, which remembers interface preferences such as theme and layout</li>
+<li><strong>Analytics cookies from Microsoft Clarity</strong>, which tell Clarity that several pages belong to the same visit and the same browser, so a session can be recorded as one</li>
 </ul>
-<p><strong>We do not use advertising cookies, analytics cookies, third-party trackers, or pixels.</strong> There is no consent banner because there is nothing optional to consent to. If we ever add non-essential cookies, we will ask first.</p>
+<p>Clarity runs for everyone who uses the Service; there is no consent banner. It masks everything you write, and your name, email and picture, before recording anything; it records the app&rsquo;s own interface text. Microsoft sets and reads its cookies under the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</p>
+<p><strong>We do not use advertising cookies or pixels.</strong> Our own usage events are stored in our database, not in cookies.</p>
+<p>You can block Clarity with your browser&rsquo;s cookie or tracker settings, or a content blocker. The Service works the same without it.</p>
 <p>Essential cookies cannot be disabled without breaking sign-in. You can clear them through your browser at any time, which will sign you out.</p>
 </div>
 </details><details class="sec" id="s13" open>

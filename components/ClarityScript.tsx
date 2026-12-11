@@ -7,9 +7,13 @@ import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
  *
  * - Loads only when NEXT_PUBLIC_CLARITY_PROJECT_ID is set (the project id
  *   from the Clarity dashboard), and never in local dev mode.
- * - All page text is masked: <body> carries data-clarity-mask (app/layout.tsx),
- *   so recordings show layout, clicks and scrolling, never anyone's notes,
- *   names or email addresses. Keep it that way unless the notice changes.
+ * - Only what people write, and who they are, is masked. Every element that
+ *   shows note text, titles, domain or project names, cards and excerpts
+ *   (which quote notes), chat, search boxes, names, emails or avatars carries
+ *   data-clarity-mask="True"; the app's own interface text is recorded.
+ *   Anything new that shows user content needs the same attribute: the
+ *   privacy notice (Sections 3, 4 and 12) promises it is never recorded.
+ *   The Clarity project must be set to Balanced masking (Strict hides all text).
  */
 
 const PROJECT_ID = (process.env.NEXT_PUBLIC_CLARITY_PROJECT_ID ?? '').trim();

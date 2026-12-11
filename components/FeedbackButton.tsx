@@ -104,7 +104,7 @@ export function FeedbackButton({ className = '' }: { className?: string }) {
               className="space-y-2"
             >
               <label htmlFor="ocreda-feedback" className="block text-sm font-medium text-[#252525]">What&apos;s on your mind?</label>
-              <textarea
+              <textarea data-clarity-mask="True"
                 id="ocreda-feedback"
                 ref={textareaRef}
                 value={message}
