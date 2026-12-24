@@ -33,6 +33,8 @@ export type AnalyticsEvent =
   | 'card_chosen'
   | 'card_undone'
   | 'related_note_opened'
+  | 'related_note_hidden'
+  | 'related_note_unhidden'
   // Sharing: the sharer's side.
   | 'share_link_created'
   | 'share_link_copied'

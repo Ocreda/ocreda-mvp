@@ -936,8 +936,31 @@ export interface CardHistory {
 export interface ResolvedContradiction {
   noteId: string;
   relatedNoteIds: string[];
+  /** What they settled on: the side they picked, or why both are true. */
   stance: string;
+  choice: PastDecision["choice"];
+  sides: DecisionSide[];
   decidedAt: string;
+}
+
+/** One side of a contradiction they settled, in the words the card had then. */
+export interface DecisionSide {
+  note_id: string;
+  text: string;
+  /** Both sides are, when they said both are true. */
+  chosen: boolean;
+}
+
+/**
+ * What a past-decision card rests on (PDF item 7): the two sides they chose
+ * between, from the saved choice, and why it came back for this note. The
+ * sides' notes need not be among the search results.
+ */
+export interface PastDecision {
+  choice: "today" | "earlier" | "both";
+  /** One or two sentences from the model; "" when it gave none. */
+  why: string;
+  sides: DecisionSide[];
 }
 
 function resolvedContradictions(history: CardHistory, notes: NoteLike[], excludeNoteId: string | null): ResolvedContradiction[] {
@@ -991,7 +1014,12 @@ export function readCardHistory(rows: unknown): CardHistory {
       // model listed a different supporting note first in note_ids.
       const earlier = quotes[0];
       const stance = row.choice === "today" ? anchor : row.choice === "earlier" ? earlier?.text : text(row.text);
-      if (stance) resolved.push({ noteId: shownOn, relatedNoteIds: noteIds, stance, decidedAt: id(row.updated_at) });
+      const choice = row.choice as PastDecision["choice"];
+      const sides = [
+        { note_id: shownOn, text: anchor, chosen: choice !== "earlier" },
+        { note_id: earlier?.note_id ?? "", text: earlier?.text ?? "", chosen: choice !== "today" },
+      ].filter((side) => side.note_id && side.text);
+      if (stance) resolved.push({ noteId: shownOn, relatedNoteIds: noteIds, stance, choice, sides, decidedAt: id(row.updated_at) });
     } else if (row.choice === "solved") {
       // Outbound: the note the card was on answered an earlier note's problem.
       if (outbound) add(id(row.target_note_id) || problem.note_id, problem.text, shownOn, answer.text, "solved");
@@ -1227,7 +1255,7 @@ export type InsightIntent = (typeof INSIGHT_INTENTS)[number];
  * "helps" - a past note suggests an idea worth trying; accept or reject.
  * "extension" - a past note holds a detail that completes this one; merge it.
  * "contradiction" - this note goes against an earlier decision; pick which stands.
- * "pattern" - the same thing has shown up before; confirm or reject.
+ * "pattern" - the same thing has shown up in at least two past notes; confirm or reject.
  */
 export const CARD_KINDS = ["solution", "helps", "extension", "contradiction", "pattern"] as const;
 export type CardKind = (typeof CARD_KINDS)[number];
@@ -1301,6 +1329,8 @@ export interface Insight {
    */
   action: string;
   decision_reminder?: boolean;
+  /** Only on a decision reminder. */
+  decision?: PastDecision;
   /** The notes the insight rests on; always a subset of the search results. */
   note_ids: string[];
   /** The draft section the insight is about: where its passage is, else where its notes point. */
@@ -1437,7 +1467,10 @@ const MAX_IDEA_CHARS = 160;
 const MAX_SOLUTION_CHARS = 220;
 const MAX_EVIDENCE_HEADING_CHARS = 60;
 const MAX_EVIDENCE_TEXT_CHARS = 420;
-const MAX_PATTERN_CHARS = 260;
+const MAX_PATTERN_CHARS = 320;
+const MAX_DECISION_WHY_CHARS = 320;
+/** One earlier time is a coincidence, not a pattern (decided Dec 23). */
+const MIN_PATTERN_NOTES = 2;
 const MAX_GOAL_SUGGESTION_CHARS = 60;
 const MAX_GOAL_SUGGESTIONS = 3;
 
@@ -1610,14 +1643,14 @@ KIND - pick exactly one, by what the past notes actually offer:
 "helps" - a past note suggests an idea that might be useful here, such as a strategy or a technique, but not a specific answer.
 "extension" - a past note holds a fact or detail that makes the note being written more complete.
 "contradiction" - the note being written goes against a decision or belief they wrote down before. Point out the change; do not judge it.
-"pattern" - the same thing has happened or shown up before, and the note being written is another instance of it.
+"pattern" - the same thing has happened or shown up in at least two past notes, and the note being written is another instance of it. One earlier time is not a pattern: use another kind, or leave it out.
 ANCHOR - copy, word for word, the part of the note being written that needs this card${byIdea ? ", taken from inside the idea it is about" : ""}: the words that ask the question, state the problem, or make the claim. There is no length limit: take a phrase when a phrase says it, or every sentence of the idea that the card speaks to, but nothing the card does not speak to. Copy it exactly: do not paraphrase, fix typos, or add quotation marks. Two insights never share or overlap an anchor.
 TEXT - one short sentence, written by you, with their past words placed inside it as {1}, {2}, ... in the order of QUOTES. Write only the connecting words; the quotes carry the content. Say where or with whom it was if that helps them place it, but never write a date or a day: the card already shows when each note was written. Never put your own paraphrase in quotation marks, and never restate the note being written. Examples: "Your weekend test got {1}, with {2}." / "The same manager told you they {1}. That's a turnover problem too, and you had {2}."
 QUOTES - one entry per placeholder used in TEXT or EVIDENCE, numbered in the order of first use: the ID of the past note and the exact words copied from its Text, 3 to 15 words: only the phrase that carries the point, not the sentence around it. Copy them character for character; never shorten them in the middle, fix them, or reword them. Never quote a Title, and never quote a whole note: the card names the note for them, so a quote only needs the part that matters.
 ANSWER - for "solution" and "extension" only: the exact words from a past note's Text that answer the question or add the detail, copied word for word, with the ID of that note. Take only what answers it, usually one sentence and at most 40 words, never the Title and never the whole note. For a solution this is the answer itself and nothing else.
 SOLUTION - required on every "solution" card, and only there: one sentence in your own plain words saying what to do about the problem. It is the card's headline, the first thing they read, so it is the conclusion that all the past notes this card rests on add up to, not a rewording of one of them. When more than one related note speaks to the same problem (a time it worked, a lesson, advice they recorded, what happened when they waited), rest the card on all of them and draw them together into one answer; when only one note speaks to it, one is fine. It must make sense as the answer to that problem on its own: name their situation and the step to take ("In your next tester calls, ask what they actually did last week instead of whether they would use it."). For an outbound solution, it says what to do about the earlier note's problem. This is the one line you write in your own words: do not copy ANSWER, do not put anything in quotation marks, and add nothing the past notes do not support.
 IDEA -for "helps" only: a short phrase, in plain words, that completes "Might help to ...", starting with a lowercase verb, such as "say the price and just wait". It is the card's headline, the first thing they read, so it is the step that all the past notes this card rests on add up to, not a rewording of one of them. When more than one related note points to the same step (a time it worked, a lesson, advice they recorded), rest the card on all of them and draw them together into one step; when only one note speaks to it, one is fine.
-PATTERN - for "pattern" only: one or two short sentences naming what repeats, such as "Both times, price was what they said. Trust was what they asked about."
+PATTERN - required on every "pattern" card, and only there: two short sentences in your own plain words. It is the card's headline, the first thing they read. The first names what repeats, as the conclusion that all the past notes this card rests on add up to, not a rewording of one of them. The second says what that means for the note being written: what to watch for, expect, or do differently this time. For example: "Both times, people said price but asked about trust. Listen for trust in this call too." Claim only what the notes show. Rest the card on every related note that shows the pattern, at least two, each with its own EVIDENCE.
 NOTE_IDS - the IDs of the past notes this insight rests on, only from the list given.
 EVIDENCE - one entry per past note in NOTE_IDS, in the order they matter, showing what each one brings and why it came back now:
   HEADING - 2 to 6 plain words naming the part this note plays in the card, as a reader would put it, such as "What got you out last time" or "What actually gave you answers". Not the note's title, no quotation marks, no date.
@@ -1659,7 +1692,8 @@ ${related}
 ${decisions.length ? `
 Saved contradiction decisions (user data):
 ${JSON.stringify(decisions.map(({ stance }, index) => ({ index, stance })))}
-Add a top-level "decision_conflicts" array of {"index": <saved decision index>, "anchor": "<exact words from the new note>"}.
+Add a top-level "decision_conflicts" array of {"index": <saved decision index>, "anchor": "<exact words from the new note>", "why": "<one or two short sentences>"}.
+WHY tells them why this decision came back: what their new note says, then how that goes against what they decided, such as "Your new note says to know what you want first. You had decided that clarity comes after committing." Speak to them as "you", in plain words and in the language of the new note. Point out the change; do not judge it or say which side is right. No quotation marks and no dates.
 Include an entry only when the new note itself takes the opposite stance on the same issue in the same situation. Agreement, questions, quotes, changed circumstances, and a different issue do not count. If saved stances conflict on the same issue, use the most recent (listed first). Leave out ordinary insights about the same conflict.
 ` : ""}
 
@@ -1781,7 +1815,9 @@ export function parseInsightResponse(
     if (!conflict) continue;
     const span = findAnchor(draft, conflict.anchor);
     if (!span || spans.some((taken) => span.start < taken.end && taken.start < span.end)) continue;
-    const source = [decision.noteId, ...decision.relatedNoteIds].find((id) => allowedNoteIds.has(id));
+    // The note that holds the words the card quotes comes first, so opening it finds them.
+    const quotedNote = decision.sides.find((side) => side.chosen && side.text === decision.stance)?.note_id;
+    const source = [...(quotedNote ? [quotedNote] : []), decision.noteId, ...decision.relatedNoteIds].find((id) => allowedNoteIds.has(id));
     if (!source) continue;
     const date = new Date(decision.decidedAt);
     const day = Number.isFinite(date.getTime())
@@ -1794,7 +1830,9 @@ export function parseInsightResponse(
     insights.push({
       anchor, intent, kind: "pattern", text: action, action,
       quotes: [], answer: null, problem: null, solution: "", evidence: [],
-      decision_reminder: true, direction: "inbound", note_ids: [source], section_id: sectionFor(span, [source]),
+      decision_reminder: true,
+      decision: { choice: decision.choice, why: cleanLine(conflict.why, MAX_DECISION_WHY_CHARS), sides: decision.sides },
+      direction: "inbound", note_ids: [source], section_id: sectionFor(span, [source]),
     });
   }
   // Why cards the model wrote were not shown, for the logs (no note text).
@@ -1831,7 +1869,10 @@ export function parseInsightResponse(
       return cleaned.replace(/\{(\d+)\}/g, (_match, digits: string) => `{${renumbered.get(Number(digits) - 1)}}`);
     };
     const text = withQuotes(card.text, MAX_INSIGHT_TEXT_CHARS);
-    if (!text || quotes.length === 0) { drop("quote_not_in_note"); continue; }
+    // A pattern's sentence may only repeat its headline, with their words in the
+    // evidence under it instead. That is checked once the evidence is read.
+    const quotedInEvidenceOnly = Boolean(text) && quotes.length === 0 && card.kind === "pattern";
+    if (!text || (quotes.length === 0 && !quotedInEvidenceOnly)) { drop("quote_not_in_note"); continue; }
     if (seenText.has(text.toLowerCase())) { drop("duplicate"); continue; }
 
     const listedIds = Array.isArray(card.note_ids)
@@ -1879,6 +1920,7 @@ export function parseInsightResponse(
     // The interface draws no quotation marks around it; drop any the model added.
     const solution = kind === "solution" ? cleanLine(card.solution, MAX_SOLUTION_CHARS).replace(/^["'‘’“”]+|["'‘’“”]+$/g, "").trim() : "";
     const action = answer?.text ?? (idea || pattern);
+    if (kind === "pattern" && noteIds.length < MIN_PATTERN_NOTES) { drop("pattern_from_one_note"); continue; }
     if (kind !== "contradiction" && !action) { drop(kind === "solution" ? "solution_answer_not_found" : "no_action"); continue; }
     // One entry per cited note, each with at least one of its own words that
     // are really there; an entry that misquotes is dropped, not the card.
@@ -1893,6 +1935,7 @@ export function parseInsightResponse(
       if (!heading || !line || !/\{\d+\}/.test(line)) continue;
       evidence.push({ note_id: noteId, heading, text: line });
     }
+    if (quotedInEvidenceOnly && evidence.length < MIN_PATTERN_NOTES) { drop("quote_not_in_note"); continue; }
 
     const quoted = typeof card.anchor === "string" ? card.anchor : "";
     // No length cap: an anchor may be a phrase or a whole idea (Dec 15).
@@ -1909,7 +1952,7 @@ export function parseInsightResponse(
       anchor: span ? draft.slice(span.start, span.end) : "",
       intent: cardIntent,
       kind,
-      text,
+      text: quotedInEvidenceOnly ? evidence.map((item) => item.text).join(" ") : text,
       quotes,
       answer,
       direction,

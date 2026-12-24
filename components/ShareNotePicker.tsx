@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link2, Loader as Loader2, Search, X } from 'lucide-react';
+import { Loader as Loader2, Search, X } from 'lucide-react';
 import { getNotes } from '@/lib/notes-api';
 import { loadDomains } from '@/lib/domains-api';
 import { Note } from '@/lib/types';
 
 /**
  * Picks the person's own notes to share: search, narrow to one Domain, select
- * everything shown, then make a link to what is selected. Notes can arrive
- * already selected, when sharing started from a note or a Domain.
+ * everything shown, then go on to who gets them. Notes can arrive already
+ * selected, when sharing started from a note or a Domain. When a group is
+ * already chosen, the notes it has are shown as shared and cannot be picked,
+ * except those edited since, which would be shared as a new version.
  */
 
 const UNSORTED = 'No Topic';
@@ -18,15 +20,16 @@ function titleOf(text: string): string {
   return text.trim().split('\n')[0].trim() || 'Untitled note';
 }
 
-export default function ShareNotePicker({ userId, initialSelected, onClose, onCreateLink, error }: {
+export default function ShareNotePicker({ userId, initialSelected, groupName, alreadyShared, onClose, onContinue }: {
   userId: string;
   /** Ids of notes to start with selected, from wherever sharing was asked for. */
   initialSelected?: readonly string[];
+  /** Who the notes are for, once known. */
+  groupName?: string;
+  /** The notes that group has, by note id: whether each was edited since. */
+  alreadyShared?: ReadonlyMap<string, boolean>;
   onClose: () => void;
-  /** Makes a link to these notes. The picker stays open if it fails. */
-  onCreateLink: (notes: Note[]) => Promise<void>;
-  /** Why the last attempt failed, shown here since the page is behind this. */
-  error?: string;
+  onContinue: (notes: Note[], topicOf: Record<string, string>) => void;
 }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [domainOf, setDomainOf] = useState<Record<string, string>>({});
@@ -34,7 +37,6 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelected ?? []));
-  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -70,7 +72,11 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
       (!domain || (domainOf[note.id] ?? UNSORTED) === domain) && (!needle || note.raw_text.toLowerCase().includes(needle)));
   }, [domain, domainOf, notes, query]);
 
-  const allShownSelected = shown.length > 0 && shown.every((note) => selected.has(note.id));
+  const isShared = (id: string) => alreadyShared?.get(id) === false;
+  const pickable = shown.filter((note) => !isShared(note.id));
+  const allShownSelected = pickable.length > 0 && pickable.every((note) => selected.has(note.id));
+  // Counted from the notes themselves: ids that arrived selected may be gone, or shared already.
+  const picked = (notes ?? []).filter((note) => selected.has(note.id) && !isShared(note.id));
 
   const toggle = (id: string) => setSelected((current) => {
     const next = new Set(current);
@@ -80,15 +86,9 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
 
   const toggleAllShown = () => setSelected((current) => {
     const next = new Set(current);
-    shown.forEach((note) => { if (allShownSelected) next.delete(note.id); else next.add(note.id); });
+    pickable.forEach((note) => { if (allShownSelected) next.delete(note.id); else next.add(note.id); });
     return next;
   });
-
-  const makeLink = async () => {
-    setCreating(true);
-    try { await onCreateLink((notes ?? []).filter((note) => selected.has(note.id))); }
-    finally { setCreating(false); }
-  };
 
   const chip = (active: boolean) => `shrink-0 rounded-full border px-3 py-1 text-xs ${active ? 'border-[#477bea] bg-[#eef2ff] text-[#2f5fd0]' : 'border-[#dedede] bg-white text-[#555] hover:border-[#adc3ff]'}`;
 
@@ -96,7 +96,7 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 backdrop-blur-[4px] sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label="Select notes to share" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white text-[#252525] shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#ececef] px-5 py-4">
-          <h2 className="text-base font-semibold text-[#222]">Select notes to share</h2>
+          <h2 data-clarity-mask="True" className="min-w-0 truncate text-base font-semibold text-[#222]">{groupName ? `Share notes with ${groupName}` : 'Select notes to share'}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-[#f5f5f5]"><X className="h-4 w-4" /></button>
         </div>
 
@@ -112,8 +112,8 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
             </div>
           )}
           <label className="flex cursor-pointer items-center gap-3 text-sm text-[#333]">
-            <input type="checkbox" checked={allShownSelected} disabled={!shown.length} onChange={toggleAllShown} className="h-4 w-4 accent-[#477bea]" />
-            Select all {shown.length} shown
+            <input type="checkbox" checked={allShownSelected} disabled={!pickable.length} onChange={toggleAllShown} className="h-4 w-4 accent-[#477bea]" />
+            Select all {pickable.length} shown
           </label>
         </div>
 
@@ -126,12 +126,13 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
               <ul>
                 {shown.map((note) => (
                   <li key={note.id}>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 hover:bg-[#f7f7f9]">
-                      <input type="checkbox" checked={selected.has(note.id)} onChange={() => toggle(note.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#477bea]" />
+                    <label className={`flex items-start gap-3 rounded-lg px-3 py-2.5 ${isShared(note.id) ? 'cursor-default opacity-60' : 'cursor-pointer hover:bg-[#f7f7f9]'}`}>
+                      <input type="checkbox" checked={isShared(note.id) || selected.has(note.id)} disabled={isShared(note.id)} onChange={() => toggle(note.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#477bea]" />
                       <span className="min-w-0 flex-1">
                         <span data-clarity-mask="True" className="block truncate text-sm font-medium text-[#222]">{titleOf(note.raw_text)}</span>
                         <span data-clarity-mask="True" className="block truncate text-xs text-[#777]">{domainOf[note.id] ?? UNSORTED}</span>
                       </span>
+                      {alreadyShared?.has(note.id) && <span className={`shrink-0 text-xs ${isShared(note.id) ? 'text-[#777]' : 'text-[#96610c]'}`}>{isShared(note.id) ? 'Already shared' : 'Changed since shared'}</span>}
                     </label>
                   </li>
                 ))}
@@ -140,11 +141,11 @@ export default function ShareNotePicker({ userId, initialSelected, onClose, onCr
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-[#ececef] px-5 py-4">
-          <p className={`text-sm ${error ? 'text-red-600' : 'text-[#777]'}`} role={error ? 'alert' : undefined} aria-live="polite">{error || `${selected.size} selected`}</p>
-          <div className="flex gap-2">
+          <p className="text-sm text-[#777]" aria-live="polite">{picked.length} selected<span className="mt-0.5 block text-xs text-[#9a9aa3]">People see the names of the Topics, and sign in to read the notes.</span></p>
+          <div className="flex shrink-0 gap-2">
             <button type="button" onClick={onClose} className="rounded-md border border-[#dedede] px-4 py-2 text-sm hover:bg-[#f5f5f5]">Cancel</button>
-            <button type="button" disabled={!selected.size || creating} onClick={() => void makeLink()} className="inline-flex items-center gap-2 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] disabled:cursor-not-allowed disabled:opacity-50">
-              {creating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Link2 className="h-4 w-4" aria-hidden />}Make sharing link
+            <button type="button" disabled={!picked.length} onClick={() => onContinue(picked, domainOf)} className="inline-flex shrink-0 items-center whitespace-nowrap gap-2 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] disabled:cursor-not-allowed disabled:opacity-50">
+              Next
             </button>
           </div>
         </div>

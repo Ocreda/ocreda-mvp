@@ -131,8 +131,19 @@ export interface InsightEvidence {
   text: string;
 }
 
+/** The two sides of a contradiction the person settled, and why it came back. */
+export interface PastDecision {
+  choice: 'today' | 'earlier' | 'both';
+  /** Empty when the server gave none. */
+  why: string;
+  /** Their words as the card had them then. Both are chosen when they said both are true. */
+  sides: Array<{ note_id: string; text: string; chosen: boolean }>;
+}
+
 export interface NoteInsight {
   decision_reminder?: boolean;
+  /** Only on a decision reminder. Missing from searches saved before Dec 23. */
+  decision?: PastDecision;
   /** Verbatim passage of the searched text the insight is about. Empty when none could be matched. */
   anchor: string;
   intent: InsightIntent;

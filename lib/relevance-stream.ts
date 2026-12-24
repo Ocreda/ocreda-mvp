@@ -1,4 +1,4 @@
-import { CardKind, InsightEvidence, InsightIntent, InsightQuote, NoteInsight, RelevanceCoverage, RelevanceProgress, RelevanceResult, RelevanceSection, RelevantNotesResponse } from '@/lib/types';
+import { CardKind, InsightEvidence, InsightIntent, InsightQuote, NoteInsight, PastDecision, RelevanceCoverage, RelevanceProgress, RelevanceResult, RelevanceSection, RelevantNotesResponse } from '@/lib/types';
 
 const INTENTS: InsightIntent[] = ['stuck', 'planning', 'deciding', 'capturing', 'reflecting', 'learning'];
 
@@ -35,7 +35,7 @@ function readInsight(value: unknown, resultIds: Set<string>): NoteInsight | null
     anchor: typeof row.anchor === 'string' ? row.anchor : '',
     intent: INTENTS.includes(row.intent as InsightIntent) ? (row.intent as InsightIntent) : 'reflecting',
     ...(kind ? { kind } : {}),
-    ...(decisionReminder ? { decision_reminder: true } : {}),
+    ...(decisionReminder ? { decision_reminder: true, ...readDecision(row.decision) } : {}),
     text,
     quotes: quotes as InsightQuote[],
     answer,
@@ -48,6 +48,19 @@ function readInsight(value: unknown, resultIds: Set<string>): NoteInsight | null
     note_ids: noteIds,
     ...(typeof row.section_id === 'string' ? { section_id: row.section_id } : {}),
   };
+}
+
+/** Its notes may be outside the search results: it is a choice made earlier, not a match. */
+function readDecision(value: unknown): { decision?: PastDecision } {
+  if (!value || typeof value !== 'object') return {};
+  const row = value as Record<string, unknown>;
+  if (row.choice !== 'today' && row.choice !== 'earlier' && row.choice !== 'both') return {};
+  const sides = (Array.isArray(row.sides) ? row.sides : []).flatMap((item): PastDecision['sides'] => {
+    const side = item && typeof item === 'object' ? item as Record<string, unknown> : {};
+    return typeof side.note_id === 'string' && typeof side.text === 'string' && side.text.trim()
+      ? [{ note_id: side.note_id, text: side.text.trim(), chosen: side.chosen === true }] : [];
+  });
+  return { decision: { choice: row.choice, why: typeof row.why === 'string' ? row.why.trim() : '', sides } };
 }
 
 const KINDS: CardKind[] = ['solution', 'helps', 'extension', 'contradiction', 'pattern'];

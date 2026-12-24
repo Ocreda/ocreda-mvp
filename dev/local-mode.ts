@@ -86,7 +86,15 @@ export type LocalVault = {
   linkId: string | null;
   linkCreatedAt: string | null;
   acceptedAt: string;
+  /** The groups joined, and the shared version each note came from (vault_note_sources on the server). */
+  joined?: string[];
+  sources?: Array<{ linkId: string; position: number; first: number; noteId: string }>;
+  /** When updates from a group were last turned down. */
+  dismissed?: Record<string, string>;
 };
+
+/** One version of a note a group shares. `first` is the position of its first version. */
+export type LocalSharedNote = { position: number; first: number; rawText: string; notedAt: string; sharedAt: string };
 
 const VAULTS_KEY = 'ocreda-local-vaults';
 
@@ -122,28 +130,46 @@ export function localRemoveVault(vaultId: string): void {
   writeAll(readAll().filter((note) => note.vault_id !== vaultId));
 }
 
-/** As accept_shared_link does on the server: added, updated, already, or older. */
-export function localAcceptIntoVault(link: { id: string; createdAt: string; sharerKey: string; sharerName: string; notes: Array<{ rawText: string; notedAt: string }> }): { vaultId: string; vaultName: string; status: 'added' | 'updated' | 'already' | 'older'; notes: number } {
+/** What a shared note would be to the person: null when they have it. */
+export function localShareChange(vault: LocalVault, linkId: string, shared: LocalSharedNote): 'new' | 'updated' | null {
+  const sources = (vault.sources ?? []).filter((source) => source.linkId === linkId);
+  if (sources.some((source) => source.position === shared.position)) return null;
+  return sources.some((source) => source.first === shared.first) ? 'updated' : 'new';
+}
+
+export function localDismissShare(linkId: string): void {
+  writeVaults(localReadVaults().map((vault) => ({ ...vault, dismissed: { ...vault.dismissed, [linkId]: new Date().toISOString() } })));
+}
+
+/** As accept_shared_link does on the server: only adds, except that a new version replaces the one they had. */
+export function localAcceptIntoVault(link: { id: string; createdAt: string; sharerKey: string; sharerName: string; notes: LocalSharedNote[] }): { vaultName: string; status: 'added' | 'updated' | 'already'; added: number; updated: number } {
   const vaults = localReadVaults();
   const existing = vaults.find((vault) => vault.sharerKey === link.sharerKey);
-  if (existing && existing.linkId === link.id) return { vaultId: existing.id, vaultName: existing.name, status: 'already', notes: 0 };
-  if (existing && existing.linkCreatedAt && existing.linkCreatedAt > link.createdAt) return { vaultId: existing.id, vaultName: existing.name, status: 'older', notes: 0 };
-  const vault: LocalVault = existing
-    ? { ...existing, name: link.sharerName, linkId: link.id, linkCreatedAt: link.createdAt, acceptedAt: new Date().toISOString() }
-    : { id: crypto.randomUUID(), sharerKey: link.sharerKey, name: link.sharerName, useInRetrieval: true, linkId: link.id, linkCreatedAt: link.createdAt, acceptedAt: new Date().toISOString() };
-  writeVaults([...vaults.filter((item) => item.id !== vault.id), vault]);
-  const texts = new Set(link.notes.map((note) => note.rawText));
-  // Notes no longer shared go; unchanged ones keep their id.
-  const kept = readAll().filter((note) => note.vault_id !== vault.id || texts.has(note.raw_text));
-  const have = new Set(kept.filter((note) => note.vault_id === vault.id).map((note) => note.raw_text));
-  const added: Note[] = [];
+  const vault: LocalVault = existing ?? { id: crypto.randomUUID(), sharerKey: link.sharerKey, name: link.sharerName, useInRetrieval: true, linkId: link.id, linkCreatedAt: link.createdAt, acceptedAt: new Date().toISOString() };
+  let sources = vault.sources ?? [];
+  let notes = readAll();
+  let added = 0;
+  let updated = 0;
   link.notes.forEach((shared) => {
-    if (have.has(shared.rawText)) return;
-    have.add(shared.rawText);
-    added.push({ ...newNote(shared.rawText, null, false), vault_id: vault.id, created_at: shared.notedAt });
+    const change = localShareChange({ ...vault, sources }, link.id, shared);
+    if (!change) return;
+    let kept = notes.find((note) => note.vault_id === vault.id && note.raw_text === shared.rawText);
+    if (!kept) {
+      kept = { ...newNote(shared.rawText, null, false), vault_id: vault.id, created_at: shared.notedAt };
+      notes = [kept, ...notes];
+    }
+    const isEarlier = (source: { linkId: string; first: number }) => source.linkId === link.id && source.first === shared.first;
+    const old = new Set(sources.filter(isEarlier).map((source) => source.noteId));
+    sources = [...sources.filter((source) => !isEarlier(source)), { linkId: link.id, position: shared.position, first: shared.first, noteId: kept.id }];
+    notes = notes.filter((note) => !old.has(note.id) || sources.some((source) => source.noteId === note.id));
+    if (change === 'updated') updated += 1; else added += 1;
   });
-  writeAll([...added, ...kept]);
-  return { vaultId: vault.id, vaultName: vault.name, status: existing ? 'updated' : 'added', notes: added.length };
+  writeAll(notes);
+  writeVaults([...vaults.filter((item) => item.id !== vault.id), {
+    ...vault, name: link.sharerName, sources, joined: [...new Set([...(vault.joined ?? []), link.id])],
+    ...(added + updated ? { linkId: link.id, linkCreatedAt: link.createdAt, acceptedAt: new Date().toISOString() } : {}),
+  }]);
+  return { vaultName: link.sharerName, status: !existing ? 'added' : added + updated ? 'updated' : 'already', added, updated };
 }
 
 /** Saves the sample vault, with the dates it should appear to have been written on. */

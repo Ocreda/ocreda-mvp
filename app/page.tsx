@@ -17,19 +17,22 @@ import { addMissingDomains, assignNotesToDomain, deleteDomain, DomainState, load
 import { supabase } from '@/lib/supabase';
 import { prepareImportedNoteText } from '@/lib/import-note-content';
 import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
-import { CardChoice, CardDecision, CardKind, DomainGoal, IncomingCardDecision, InsightIntent, Note, NoteInsight, NoteRelationType, RelevanceCoverage, RelevanceResult, RelevanceSection, SuggestionKind } from '@/lib/types';
+import { CardChoice, CardDecision, CardKind, DomainGoal, IncomingCardDecision, InsightIntent, Note, NoteInsight, NoteRelationType, PastDecision, RelevanceCoverage, RelevanceResult, RelevanceSection, SuggestionKind } from '@/lib/types';
 import { loadCardDecisions, saveCardDecision } from '@/lib/card-decisions';
+import { loadHiddenRelated, readHiddenRelated, setRelatedHidden } from '@/lib/hidden-related';
 import { loadNotesUsing, loadSharedRetrieval, SharedRetrieval, storeSharedRetrieval } from '@/lib/saved-retrievals';
 import { defaultNoteTitle, findAnchor, readNoteTitle, RELATED_NOTES_PAGE_SIZE, splitIntoParagraphs } from '@/supabase/functions/_shared/relevance';
 import { getAiMode, useAiMode } from '@/lib/ai-mode';
 import { setSampleMode, useSampleMode, workspaceScope } from '@/lib/sample-mode';
 import { setAnalyticsSample, track, trackOnce } from '@/lib/analytics';
 import { isSampleGuide, loadSampleVault, SampleVault } from '@/lib/sample-vault';
+import ShareUpdates from '@/components/ShareUpdates';
 import { listVaults, removeVault, setVaultInRetrieval, Vault } from '@/lib/vaults-api';
 import { FeedbackButton } from '@/components/FeedbackButton';
 import { recordNoteWhyEngagement } from '@/lib/note-why-engagement';
 import { SubscriptionRequiredError, useBillingAccess } from '@/lib/billing';
 import Paywall from '@/components/Paywall';
+import { SearchConstellation, SearchRing } from '@/components/SearchProgress';
 
 type MuseMeta = { title: string; description: string; createdAt: string };
 type ProjectPage = { id: string; title: string; content: string; sourceNoteIds: string[]; createdAt: string; updatedAt: string };
@@ -731,6 +734,10 @@ export default function OcredaHome() {
     try { await setVaultInRetrieval(vault.id, on); }
     catch (err) { apply(!on); setError(safeErrorMessage(err, 'That vault setting could not be saved.')); }
   };
+  const refreshVaults = async () => {
+    try { setVaults(await listVaults()); }
+    catch (err) { setError(safeErrorMessage(err, 'Those notes were added. Reload the page to see them.')); }
+  };
   const deleteVault = async (vault: Vault) => {
     const count = vault.notes.length;
     if (!window.confirm(`Remove ${vault.name}’s vault? Its ${count} ${count === 1 ? 'note leaves' : 'notes leave'} your Ocreda. You can add them again from ${vault.name}’s link.`)) return;
@@ -1074,7 +1081,7 @@ export default function OcredaHome() {
           : activeVault ? <VaultDetail vault={activeVault} busy={saving} onClose={() => setActiveVaultId(null)} onOpenNote={(note) => { track('shared_note_opened', { from: 'vault' }); setActiveSharedNoteId(note.id); }} onToggleRetrieval={() => void toggleVaultRetrieval(activeVault)} onRemove={() => void deleteVault(activeVault)} />
           : activeMuse || showUnsorted ? <MuseDetail title={showUnsorted ? ORPHANS_MUSE : activeMuse ?? ''} notes={showUnsorted ? unsortedNotes : notesByMuse.get(activeMuse ?? '') ?? []} muses={muses} onMoveNotes={moveNotesToDomain} isUnsorted={showUnsorted} busy={saving} onClose={closeLibrary} onAddNote={() => openNewNote(showUnsorted ? ORPHANS_MUSE : activeMuse ?? ORPHANS_MUSE)} onOpenNote={openExistingNote} onEdit={() => { const meta = muses.find((item) => item.title === activeMuse); if (meta) setMuseEditor({ originalTitle: meta.title, title: meta.title, description: meta.description }); }} onDelete={() => { if (activeMuse) void removeMuse(activeMuse); }} onShare={sampleMode || showUnsorted ? undefined : () => void shareNotes(notesByMuse.get(activeMuse ?? '') ?? [])} onShareNotes={sampleMode ? undefined : shareNotes} />
           : view === 'muses' ? <MuseGrid muses={muses} projects={projects} notes={notes} notesByMuse={notesByMuse} busy={saving} onClose={closeLibrary} onAddNote={(muse) => openNewNote(muse ?? ORPHANS_MUSE)} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onEditMuse={(muse) => setMuseEditor({ originalTitle: muse.title, title: muse.title, description: muse.description })} onDeleteMuse={(title) => void removeMuse(title)} onOpenNote={openExistingNote} />
-          : <CortexHome vaults={vaults} onOpenVault={(vault) => { track('vault_opened', { notes: vault.notes.length }); setActiveVaultId(vault.id); }} onToggleVaultRetrieval={(vault) => void toggleVaultRetrieval(vault)} onRemoveVault={(vault) => void deleteVault(vault)} projects={projects} muses={muses} pinnedMuseTitles={pinnedMuseTitles} notes={notes} notesByMuse={notesByMuse} userEmail={user?.email ?? ''} busy={saving} onOpenMuse={openMuse} onTogglePin={togglePinnedMuse} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onSpeak={() => openNewNote(undefined, true)} onAddNote={() => openNewNote()} onOpenImport={() => setImportOpen(true)} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onOpenNote={openExistingNote} onMoveNotes={moveNotesToDomain} onShareNotes={sampleMode ? undefined : shareNotes} recentNotes={recentNotes} />}
+          : <CortexHome vaults={vaults} onVaultsChanged={() => void refreshVaults()} onOpenVault={(vault) => { track('vault_opened', { notes: vault.notes.length }); setActiveVaultId(vault.id); }} onToggleVaultRetrieval={(vault) => void toggleVaultRetrieval(vault)} onRemoveVault={(vault) => void deleteVault(vault)} projects={projects} muses={muses} pinnedMuseTitles={pinnedMuseTitles} notes={notes} notesByMuse={notesByMuse} userEmail={user?.email ?? ''} busy={saving} onOpenMuse={openMuse} onTogglePin={togglePinnedMuse} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onSpeak={() => openNewNote(undefined, true)} onAddNote={() => openNewNote()} onOpenImport={() => setImportOpen(true)} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onOpenNote={openExistingNote} onMoveNotes={moveNotesToDomain} onShareNotes={sampleMode ? undefined : shareNotes} recentNotes={recentNotes} />}
         {/* Above the sheets and the open note (z-50), so a warning is seen where it happened (Dec 16). */}
         {notice && !error && <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-lg bg-[#202020] px-4 py-3 text-sm text-white shadow-xl">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss" className="ml-4"><X className="inline h-4 w-4" /></button></div>}
         {error && !museEditor && !projectEditor && <div role="alert" className="fixed bottom-5 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-lg bg-[#202020] px-4 py-3 text-sm text-white shadow-xl">{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="ml-4"><X className="inline h-4 w-4" /></button></div>}
@@ -1362,8 +1369,8 @@ function HomeBarSheet({ kind, recentNotes = [], muses, notes, notesByMuse, pinne
   );
 }
 
-function CortexHome({ vaults, onOpenVault, onToggleVaultRetrieval, onRemoveVault, projects, muses, pinnedMuseTitles, notes, notesByMuse, userEmail, busy, onOpenMuse, onTogglePin, onAddMuse, onAddNote, onSpeak, onOpenImport, onOpenPage, onOpenNote, onMoveNotes, onShareNotes, recentNotes }: {
-  vaults: Vault[]; onOpenVault: (vault: Vault) => void; onToggleVaultRetrieval: (vault: Vault) => void; onRemoveVault: (vault: Vault) => void;
+function CortexHome({ vaults, onVaultsChanged, onOpenVault, onToggleVaultRetrieval, onRemoveVault, projects, muses, pinnedMuseTitles, notes, notesByMuse, userEmail, busy, onOpenMuse, onTogglePin, onAddMuse, onAddNote, onSpeak, onOpenImport, onOpenPage, onOpenNote, onMoveNotes, onShareNotes, recentNotes }: {
+  vaults: Vault[]; /** Notes someone shared were added. */ onVaultsChanged: () => void; onOpenVault: (vault: Vault) => void; onToggleVaultRetrieval: (vault: Vault) => void; onRemoveVault: (vault: Vault) => void;
   projects: CortexProject[]; muses: MuseMeta[]; pinnedMuseTitles: string[]; notes: Note[]; notesByMuse: Map<string, Note[]>; userEmail: string; busy: boolean;
   onOpenMuse: (title: string) => void; onTogglePin: (title: string) => void; onAddMuse: () => void; onAddNote: () => void;
   /** A new note that starts listening. */
@@ -1390,6 +1397,7 @@ function CortexHome({ vaults, onOpenVault, onToggleVaultRetrieval, onRemoveVault
       {/* The home page from the Dec 1 design: write or speak first, pinned Domains under it, every Domain behind the bottom tab. */}
       <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-32 pt-12 sm:px-8 md:pt-10">
         <div className="mx-auto w-full max-w-[780px]">
+          {vaults.length > 0 && <ShareUpdates onAdded={onVaultsChanged} />}
           {/* Phone: two tiles. */}
           <div className="grid grid-cols-2 gap-3 md:hidden">
             <button type="button" onClick={onAddNote} className="flex h-[168px] flex-col justify-between rounded-[22px] border border-[#e4e4e7] bg-white p-5 text-left shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition hover:border-[#c9d7fb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]">
@@ -2086,6 +2094,8 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
   const [retrievalProgress, setRetrievalProgress] = useState<RelevanceProgress | null>(null);
   // Counts searches that finished while the note was open (not saved ones shown on opening).
   const [searchesFinished, setSearchesFinished] = useState(0);
+  // Counts searches that really ran; opening a note with a saved one is not counted.
+  const [searchesStarted, setSearchesStarted] = useState(0);
   const [retrievalError, setRetrievalError] = useState('');
   // Today's AI budget is used up: Try again would only be refused again.
   const [retrievalLimited, setRetrievalLimited] = useState(false);
@@ -2248,6 +2258,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       const requestHasOtherNotes = inputs.hasSearchableShared || inputs.allNotes.some((item) => item.id !== requestNote.id);
       if (requestTooShort || !requestHasOtherNotes) { setRetrievalLoading(false); return; }
       setRetrievalLoading(true);
+      setSearchesStarted((count) => count + 1);
       const onProgress = (progress: RelevanceProgress) => {
         agentsFinished = progress.agents_total > 0 && progress.agents_done >= progress.agents_total;
         if (active) setRetrievalProgress(progress);
@@ -2616,15 +2627,47 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
    * one part show with that part; matches for the note as a whole, or for a
    * part that no longer lines up with the text, always show.
    */
+  // Related notes closed with the X on this note (Dec 21). They stay hidden here
+  // after a new search too; Undo shows for a few seconds after each.
+  const [hiddenRelated, setHiddenRelated] = useState<string[]>(() => readHiddenRelated(userId, note.id));
+  const [justHidden, setJustHidden] = useState<{ noteId: string; pageId: string | null; match: RelatedMatchProps } | null>(null);
+  const hiddenChanges = useRef(0);
+  useEffect(() => {
+    let active = true;
+    const changesBefore = ++hiddenChanges.current;
+    setHiddenRelated(readHiddenRelated(userId, note.id));
+    setJustHidden(null);
+    // A note closed while this loads is newer than what comes back.
+    loadHiddenRelated(userId, note.id)
+      .then((ids) => { if (active && hiddenChanges.current === changesBefore) setHiddenRelated(ids); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [note.id, userId]);
+  useEffect(() => {
+    if (!justHidden) return;
+    const timer = window.setTimeout(() => setJustHidden(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [justHidden]);
+  const changeHiddenRelated = (relatedId: string, hidden: boolean) => {
+    hiddenChanges.current += 1;
+    const apply = (hide: boolean) => setHiddenRelated((current) => [...current.filter((id) => id !== relatedId), ...(hide ? [relatedId] : [])]);
+    apply(hidden);
+    setRelatedHidden(userId, note.id, relatedId, hidden).catch(() => { apply(!hidden); setJustHidden(null); setSaveState('error'); });
+  };
+
   const relatedNotes = useMemo(() => {
     const cited = new Set(cardLayout.shown.flatMap((view) => view.item.note_ids));
-    const sectionIds = new Set(noteSections.map((section) => section.id));
-    const uncited = (retrieval?.results ?? []).filter((result) => result.note_id !== note.id && !cited.has(result.note_id) && noteById.has(result.note_id));
+    // An edit can put new text under an old section's id. Matches then count
+    // for the whole note, so the marker never points at the wrong words.
+    const searched = retrieval?.sections ?? [];
+    const unchanged = !searched.length || (searched.length === noteSections.length && searched.every((part, index) => part.text === noteSections[index].text));
+    const sectionIds = new Set(unchanged ? noteSections.map((section) => section.id) : []);
+    const uncited = (retrieval?.results ?? []).filter((result) => result.note_id !== note.id && !cited.has(result.note_id) && noteById.has(result.note_id) && !hiddenRelated.includes(result.note_id));
     return {
-      forSection: (sectionId: string | null) => uncited.filter((result) => result.section_id && result.section_id === sectionId),
+      forSection: (sectionId: string | null) => uncited.filter((result) => result.section_id && result.section_id === sectionId && sectionIds.has(result.section_id)),
       forWholeNote: uncited.filter((result) => !result.section_id || !sectionIds.has(result.section_id)),
     };
-  }, [cardLayout.shown, note.id, noteById, noteSections, retrieval]);
+  }, [cardLayout.shown, hiddenRelated, note.id, noteById, noteSections, retrieval]);
   const relatedHere = relatedNotes.forSection(selectedSectionId);
 
   const selectSection = (sectionId: string) => {
@@ -2682,26 +2725,36 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     trackOnce(`suggestions:${note.id}`, 'suggestions_viewed', { cards: designCards.length, related: relatedCount });
   }, [designCards.length, note.id, relatedCount, summaryOpen]);
   const insightFailed = Boolean(retrieval?.insight_failed);
-  // When a note has cards, the notes the search matched without one come after
-  // them: a page for each part they relate to, then one for the whole note
-  // (Dec 1 feedback, item 5; no highlight on the part, decided Dec 3). Word
-  // that the suggestions did not finish shows on the first of them.
-  const relatedPages: { id: string; sectionId: string | null }[] = designCards.length === 0 ? [] : [
+  // The phone layout: a bottom bar opens the panel as a sheet over the note.
+  const sheetMode = designView && narrowScreen;
+  // The notes the search matched without a card come after the cards: a page
+  // for each part they relate to, then one for the whole note (Dec 1 feedback,
+  // item 5). While a page is open its part is marked in the note, in grey only
+  // so cards keep their weight; with no cards they page the same way (Dec 21).
+  // Word that the suggestions did not finish shows on the first of them.
+  const relatedPages: { id: string; sectionId: string | null }[] = [
     ...noteSections.filter((section) => relatedNotes.forSection(section.id).length > 0).map((section) => ({ id: `${RELATED_PAGE}:${section.id}`, sectionId: section.id })),
     ...(relatedNotes.forWholeNote.length > 0 ? [{ id: `${RELATED_PAGE}:whole`, sectionId: null }] : []),
   ];
   if (designCards.length > 0 && insightFailed && relatedPages.length === 0) relatedPages.push({ id: RELATED_PAGE, sectionId: null });
   const firstRelatedPageId = relatedPages[0]?.id ?? null;
   const designPages = [...designCards.map((view) => view.id), ...relatedPages.map((page) => page.id)];
-  const activeRelatedPage = relatedPages.find((page) => page.id === activeCardId) ?? null;
+  // With no cards there is nothing else to open on, so the first page is it.
+  const activeRelatedPage = relatedPages.find((page) => page.id === activeCardId) ?? (designCards.length === 0 ? relatedPages[0] ?? null : null);
   const onRelatedPage = activeRelatedPage !== null;
-  const activePosition = designPages.indexOf(activeCardId ?? '');
+  const activePosition = designPages.indexOf(activeRelatedPage?.id ?? activeCardId ?? '');
+  /** The part marked in the note while its related notes are open. A note with one part needs no mark. */
+  const markedSectionId = designView && summaryOpen && noteSections.length > 1 ? activeRelatedPage?.sectionId ?? null : null;
+  useEffect(() => {
+    if (!markedSectionId) return;
+    // On a phone the sheet covers the lower half, so the part goes to the top.
+    const frame = requestAnimationFrame(() => document.getElementById(`note-${markedSectionId}`)?.scrollIntoView({ block: sheetMode ? 'start' : 'nearest', behavior: 'smooth' }));
+    return () => cancelAnimationFrame(frame);
+  }, [markedSectionId, sheetMode]);
   const designPendingCount = designCards.filter((view) => isPendingCard(view.decision)).length;
   const citedNotesOf = (view: CardView) => view.item.note_ids.map((id) => noteById.get(id)).filter((item): item is Note => item !== undefined);
   // While a card is open, or a result under a passage, the rest of the note fades back.
   // A card this note answered elsewhere has nothing here to focus on, so nothing fades.
-  // The phone layout: a bottom bar opens the panel as a sheet over the note.
-  const sheetMode = designView && narrowScreen;
   // On a phone the note stays as it is under the sheet, as in the design.
   const designFocus = sheetMode ? false : summaryOpen ? activeCard !== null && !marksOtherNote(activeCard, isOutbound(activeCard.item)) : dropCardId !== null;
 
@@ -2723,6 +2776,25 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     const next = designPages[(Math.max(activePosition, 0) + delta + designPages.length) % designPages.length];
     closeDesignReading();
     setActiveCardId(next);
+  };
+  /** The X on a related note. Closing a page's last one moves to the page beside it. */
+  const hideRelatedNote = (relatedId: string, match: RelatedMatchProps) => {
+    track('related_note_hidden', match);
+    const page = activeRelatedPage;
+    const left = !page ? 0 : (page.sectionId ? relatedNotes.forSection(page.sectionId) : relatedNotes.forWholeNote).length;
+    if (page && left === 1) {
+      const at = designPages.indexOf(page.id);
+      setActiveCardId(designPages[at + 1] ?? designPages[at - 1] ?? null);
+    }
+    setJustHidden({ noteId: relatedId, pageId: page?.id ?? null, match });
+    changeHiddenRelated(relatedId, true);
+  };
+  const undoHideRelated = () => {
+    if (!justHidden) return;
+    track('related_note_unhidden', justHidden.match);
+    changeHiddenRelated(justHidden.noteId, false);
+    if (justHidden.pageId) setActiveCardId(justHidden.pageId);
+    setJustHidden(null);
   };
   /** Undoes a resolved card from the three dots, the way its old Undo link did. */
   const undoCard = (view: CardView) => {
@@ -2759,27 +2831,61 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retrieval]);
 
-  // On a computer, a search that just finished with something to show opens
-  // the side panel, so it is not missed (decided Nov 25). Phones keep the
-  // sheet down; their footer says what was found.
+  // A search opens the panel as it starts, so its progress is seen and the
+  // results land in the same place: beside the note on a computer, as the sheet
+  // on a phone (decided Dec 21; on Nov 25 it opened only once finished, and
+  // never on a phone). It waits while the note is being written in.
+  const lastSearchSeen = useRef(0);
+  /** What became of the panel the current search opened: still up, or closed by the person. */
+  const openedBySearch = useRef<'open' | 'closed' | null>(null);
+  const closeEmptyTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!searchesFinished || sheetMode || summaryOpen || !window.matchMedia('(min-width: 1280px)').matches) return;
-    if (designView ? designCards.length > 0 || relatedCount > 0 : Boolean(retrieval?.results.length)) {
-      if (designView) openDesignPanel(); else setSummaryOpen(true);
+    if (searchesStarted === lastSearchSeen.current || editing) return;
+    lastSearchSeen.current = searchesStarted;
+    openedBySearch.current = null;
+    window.clearTimeout(closeEmptyTimer.current);
+    if (!retrievalLoading || summaryOpen) return;
+    if (!sheetMode && !window.matchMedia('(min-width: 1280px)').matches) return;
+    openedBySearch.current = 'open';
+    // No card yet: one kept from an earlier search would hide the progress.
+    openDesignCard(null);
+    // Only a new search, or the end of writing during one, should open the panel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchesStarted, editing]);
+  useEffect(() => {
+    if (summaryOpen) return;
+    window.clearTimeout(closeEmptyTimer.current);
+    if (openedBySearch.current === 'open') openedBySearch.current = 'closed';
+  }, [summaryOpen]);
+  useEffect(() => () => window.clearTimeout(closeEmptyTimer.current), []);
+
+  // When the search finishes, the panel it opened shows the first card or page,
+  // or closes again after a moment if there is nothing to show. Closed during
+  // the search, it stays closed.
+  useEffect(() => {
+    if (!searchesFinished) return;
+    const opened = openedBySearch.current;
+    openedBySearch.current = null;
+    const found = designView ? designCards.length > 0 || relatedCount > 0 : Boolean(retrieval?.results.length);
+    if (opened === 'closed') return;
+    if (opened === 'open') {
+      if (found) { if (designView && !panelNoteId) openDesignPanel(); return; }
+      if (insightFailed || goalPrompt || retrieval?.summary) return;
+      closeEmptyTimer.current = window.setTimeout(() => {
+        // Someone about to press "Search again" keeps it.
+        if (!document.getElementById('note-suggestions-panel')?.matches(':hover')) closeDesignPanel();
+      }, 2500);
+      return;
     }
-    // Only a newly finished search should open the panel.
+    // A search that ran while the note was being written in did not open it.
+    if (!found || sheetMode || summaryOpen || !window.matchMedia('(min-width: 1280px)').matches) return;
+    if (designView) openDesignPanel(); else setSummaryOpen(true);
+    // Only a newly finished search should move the panel.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchesFinished]);
 
-  /** What a running search says, with how far the readers have got. */
-  const searchingLabel = `Searching your notes${retrievalProgress?.agents_total ? ` · ${retrievalProgress.agents_done}/${retrievalProgress.agents_total}` : '…'}`;
+  const searchingLabel = 'Searching your notes';
 
-  /** Notes the search matched that no card used, by the part of the note they match, then the whole note. */
-  const relatedListsHeaded = (lead: 'Related' | 'Also related') => <>
-    {noteSections.map((section) => { const results = relatedNotes.forSection(section.id); return results.length ? <RelatedNotesList key={`part-${section.id}`} heading={noteSections.length > 1 ? `${lead} to part ${section.index + 1}` : lead} results={results} notesById={noteById} onOpen={showCitedNote} /> : null; })}
-    {relatedNotes.forWholeNote.length > 0 && <RelatedNotesList heading={`${lead} to the whole note`} results={relatedNotes.forWholeNote} notesById={noteById} onOpen={showCitedNote} />}
-  </>;
-  const relatedLists = relatedListsHeaded('Related');
   /** Shown when the search found notes but stopped before writing suggestions from them. */
   const failedNotice = insightFailed ? <div role="alert" className="rounded-xl border border-[#f0d9a8] bg-[#fff8e8] p-5">
     <h3 className="text-sm font-semibold text-[#6f5100]">Suggestions did not finish</h3>
@@ -2869,6 +2975,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
     const selected = summaryOpen ? here.find((view) => view.id === activeCardId) : undefined;
     const dropView = summaryOpen ? undefined : here.find((view) => view.id === dropCardId && isActedCard(view.decision));
     const color = designFocus && !selected && !dropView ? '#C4C4CA' : '#2B2B2E';
+    const marked = section.id === markedSectionId;
     const incomingHere = overlays.filter((overlay) => overlay.view.fromNoteId && overlay.type === 'block' && overlay.view.section?.id === section.id);
     const below = <>
       {here.filter((view) => view.decision?.choice === 'merged').map((view) => {
@@ -2889,14 +2996,14 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
       })}
     </>;
 
-    if (!here.length) return <section data-clarity-mask="True" key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} onClick={() => { if (summaryOpen) closeDesignPanel(); setDropCardId(null); }} className="cursor-text scroll-mt-20 pr-5 transition-colors" style={{ color }}>{text}{renderSolvedElsewhere(section)}{below}</section>;
+    if (!here.length) return <section data-clarity-mask="True" key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} onClick={() => { if (summaryOpen) closeDesignPanel(); setDropCardId(null); }} aria-current={marked ? 'true' : undefined} className="cursor-text scroll-mt-20 pr-5 transition-colors" style={marked ? { color, ...RELATED_MARK, padding: '10px 20px', margin: '-10px 0 -10px -20px', boxShadow: `inset 3px 0 0 ${RELATED_MARK_LINE}` } : { color }}>{text}{renderSolvedElsewhere(section)}{below}</section>;
 
     const lead = selected ?? here.find((view) => isPendingCard(view.decision)) ?? here[0];
     // The line and fill take the colour of the card that is open, if any.
     const tone = DESIGN_TONES[(selected ?? dropView ?? lead).kind];
     const allActed = here.every((view) => isActedCard(view.decision));
-    const lineWidth = selected || (allActed && !summaryOpen) ? 3 : 2;
-    const lineColor = selected ? tone.ink : summaryOpen ? tone.soft : allActed ? tone.ink : tone.soft;
+    const lineWidth = marked || selected || (allActed && !summaryOpen) ? 3 : 2;
+    const lineColor = marked ? RELATED_MARK_LINE : selected ? tone.ink : summaryOpen ? tone.soft : allActed ? tone.ink : tone.soft;
     const pick = () => {
       // On a phone a chosen passage opens its card in the sheet, as in the design.
       if (!summaryOpen && allActed && !sheetMode) { setDropCardId((id) => (id === lead.id ? null : lead.id)); return; }
@@ -2908,6 +3015,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
         // On a phone the open passage is a tinted box; there is no panel beside it to reach.
         ? { background: tone.tint, borderRadius: 10, padding: '10px 12px 10px 0', margin: '-10px 0' }
         : { background: tone.tint, borderRadius: '10px 0 0 10px', padding: '16px 0', margin: '-16px 0', boxShadow: `0 0 0 100vw ${tone.tint}`, clipPath: 'inset(0 -100vw 0 0)' }
+      : marked ? { ...RELATED_MARK, padding: '10px 12px 10px 0', margin: '-10px -12px -10px 0' }
       : dropView ? { background: tone.tint, borderRadius: 10, padding: '14px 18px 14px 0', margin: '-14px 0 0' } : {};
     return <section data-clarity-mask="True" key={section.id} id={`note-${section.id}`} aria-label={`Section ${section.index + 1}`} className="-ml-5 scroll-mt-20">
       <div role="button" tabIndex={0} aria-pressed={Boolean(selected)} title={selected ? 'Close what your notes say' : 'Show what your notes say'} onClick={pick} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(); } }} className="flex cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#477bea]/30" style={blockStyle}>
@@ -3036,7 +3144,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           : outboundHelp ? `Helps ${sourceTitle}`
         : choice === 'today' ? (sharedBy ? `Differs from ${sharedBy}` : `Updates ${sourceTitle}`)
           : choice === 'earlier' ? (sharedBy ? `${sharedBy}’s view holds` : `${sourceTitle} holds`)
-            : choice === 'confirmed' ? `${item.decision_reminder ? 'Insight' : 'Pattern'} · ${sourceTitle}`
+            : choice === 'confirmed' ? `${cardLabel('insight', item)} · ${sourceTitle}`
               : sourceTitle;
       return <span key={key} {...handlers} className={`ml-1.5 inline-block max-w-[16rem] cursor-pointer truncate rounded-full border px-2 align-[2px] text-[11px] font-medium leading-5 hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${style.chip}`}>{label}</span>;
     }
@@ -3103,7 +3211,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           aria-pressed={active}
           title="See what your notes say about this"
           className={`cursor-pointer rounded-sm px-0.5 text-inherit underline decoration-2 underline-offset-4 [box-decoration-break:clone] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${active ? highlightStyle.active : `${highlightStyle.idle} hover:brightness-[0.98]`}`}
-        ><InlineNoteFormatting text={displayedBody.slice(event.at, event.end)} />{event.end === mark.end && <span className={`ml-1 inline-block rounded px-1 align-[1px] text-[10px] font-medium leading-4 ${style.badge}`}>{style.label}</span>}</mark>);
+        ><InlineNoteFormatting text={displayedBody.slice(event.at, event.end)} />{event.end === mark.end && <span className={`ml-1 inline-block rounded px-1 align-[1px] text-[10px] font-medium leading-4 ${style.badge}`}>{cardLabel(view.kind, view.item)}</span>}</mark>);
         cursor = event.end;
       });
       if (cursor < end) nodes.push(displayedBody.slice(cursor, end));
@@ -3194,7 +3302,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           <div className="absolute right-3 top-3 z-10 flex gap-2 sm:right-4">
             {/* While a search runs and the panel is closed, say so loudly: a coloured, moving button (decided Nov 25). */}
             {retrievalLoading && !summaryOpen && !sheetMode ? <button type="button" onClick={() => (designView ? openDesignPanel() : setSummaryOpen(true))} aria-controls="note-suggestions-panel" className="ocreda-searching flex h-10 items-center gap-2 rounded-full bg-[#477bea] pl-3.5 pr-4 text-[13px] font-medium text-white shadow-[0_6px_18px_rgba(71,123,234,0.4)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] focus-visible:ring-offset-2">
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /><span role="status">{searchingLabel}</span>
+              <SearchRing progress={retrievalProgress} /><span role="status">{searchingLabel}</span>
             </button>
             : designView ? !summaryOpen && !sheetMode && <button type="button" onClick={openDesignPanel} aria-label="Show suggestions panel" title="Show suggestions panel" aria-controls="note-suggestions-panel" className="flex h-10 items-center gap-1.5 rounded-[10px] px-2.5 text-[#55555B] hover:bg-[#f4f4f4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]">
               {retrievalLoading ? <Loader2 className="h-5 w-5 animate-spin text-[#477bea]" /> : <PanelRightOpen className="h-5 w-5 rotate-180" aria-hidden="true" />}
@@ -3223,9 +3331,11 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
           {/* While a search runs the bar turns blue with a moving sheen, so it is noticed (decided Nov 25). */}
           {sheetMode && !summaryOpen && !editing && <button type="button" {...tapOrSwipe(openDesignPanel)} aria-label="Open what your notes say" aria-controls="note-suggestions-panel" className={`absolute inset-x-0 bottom-0 z-20 flex h-16 select-none flex-col items-center justify-start gap-2 rounded-t-[20px] pt-2.5 transition-colors duration-300 ${retrievalLoading ? 'ocreda-searching bg-[#477bea] shadow-[0_-6px_22px_rgba(71,123,234,0.45)]' : 'bg-[#F7F7F8] shadow-[0_-6px_20px_rgba(10,10,20,0.12)]'}`}>
             <span className={`h-[5px] w-10 rounded-full ${retrievalLoading ? 'bg-white/60' : 'bg-[#C9C9CF]'}`} aria-hidden="true" />
-            <span role="status" className={`flex items-center gap-1.5 text-[13px] ${retrievalLoading ? 'font-medium text-white' : 'text-[#55555B]'}`}>{retrievalLoading ? <><Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> {searchingLabel}</> : footerSummary}</span>
+            <span role="status" className={`flex items-center gap-1.5 text-[13px] ${retrievalLoading ? 'font-medium text-white' : 'text-[#55555B]'}`}>{retrievalLoading ? <><SearchRing progress={retrievalProgress} /> {searchingLabel}</> : footerSummary}</span>
           </button>}
         </section>
+
+        {justHidden && <div role="status" className="pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center xl:justify-end xl:pr-12"><span className="pointer-events-auto flex items-center gap-3 rounded-[10px] bg-[#2B2B2E] py-1 pl-4 pr-1.5 text-sm text-white shadow-lg">Related note hidden<button type="button" onClick={undoHideRelated} className="min-h-[36px] rounded-md px-2.5 font-medium text-[#A9C3FF] hover:bg-white/10">Undo</button></span></div>}
 
         {summaryOpen && designView && <aside id="note-suggestions-panel" aria-label="What works for you" className={sheetMode
           // On a phone the panel is a sheet over the lower part of the note.
@@ -3266,14 +3376,18 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
             <div className={`min-h-0 flex-1 overflow-y-auto ${sheetMode ? 'px-5 pb-6 pt-2' : 'px-6 pb-10 pt-4 sm:px-12'}`}>
               <div className="max-w-[644px] space-y-4">
                 {activeRelatedPage?.id === firstRelatedPageId && failedNotice}
+                {/* Related notes but no card: one line above them, so it does not look
+                    like the search failed (Dec 1 feedback, item 6). */}
+                {designCards.length === 0 && !insightFailed && activeRelatedPage?.id === firstRelatedPageId && <>
+                  <p className="pt-2 text-[15px] leading-relaxed text-[#6B6B70]">Nothing to act on here, but these notes relate to it.</p>
+                  {!insights.length && retrieval?.summary && <section data-clarity-mask="True" className="rounded-xl border border-[#EBD58A] bg-[#FDF7DE] p-5"><span className="text-[13px] font-semibold text-[#9A7400]">Insight</span><p className="mt-2 text-[15px] leading-relaxed text-[#3d3828]">{retrieval.summary}</p></section>}
+                </>}
                 {activeRelatedPage && (() => {
                   const results = activeRelatedPage.sectionId ? relatedNotes.forSection(activeRelatedPage.sectionId) : relatedNotes.forWholeNote;
-                  // With no highlight, the heading names the part by its opening words.
-                  const part = activeRelatedPage.sectionId ? noteSections.find((section) => section.id === activeRelatedPage.sectionId) : undefined;
-                  const heading = part && noteSections.length > 1
-                    ? `Also related to part ${part.index + 1}: “${partOpening(part.text)}”`
-                    : noteSections.length > 1 && !part ? 'Also related to the whole note' : 'Also related';
-                  return results.length ? <RelatedNotesList key={activeRelatedPage.id} heading={heading} results={results} notesById={noteById} onOpen={showCitedNote} /> : null;
+                  const part = activeRelatedPage.sectionId && noteSections.length > 1 ? noteSections.find((section) => section.id === activeRelatedPage.sectionId) : undefined;
+                  const lead = designCards.length ? 'Other related notes' : 'Related notes';
+                  const heading = part ? `${lead} to “${partOpening(part.text)}”` : noteSections.length > 1 ? `${lead} to the whole note` : lead;
+                  return results.length ? <RelatedNotesList key={activeRelatedPage.id} heading={heading} marked={Boolean(part)} results={results} notesById={noteById} noteId={note.id} onOpen={showCitedNote} onHide={hideRelatedNote} /> : null;
                 })()}
                 {goalPrompt}
               </div>
@@ -3287,21 +3401,18 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
             <div className={`min-h-0 flex-1 overflow-y-auto ${sheetMode ? 'px-5 pb-6' : 'px-6 pb-10 sm:px-12'}`}>
               <div className="max-w-[644px] space-y-4">
                 {aiLocked && !retrieval && !retrievalLoading ? <Paywall lapsed={lapsed} />
-                  : retrievalLoading ? <div className="flex min-h-[360px] items-center justify-center gap-3 text-sm text-[#6B6B70]" role="status"><Loader2 className="h-5 w-5 animate-spin text-[#477bea]" /> Finding related notes{retrievalProgress?.agents_total ? ` · ${retrievalProgress.agents_done}/${retrievalProgress.agents_total}` : '…'}</div>
+                  : retrievalLoading ? <SearchConstellation progress={retrievalProgress} compact={sheetMode} />
                   : retrievalError ? <div className="flex min-h-[360px] flex-col items-center justify-center gap-3.5 text-center" role="alert"><span className="text-[15px] text-[#6B6B70]">{retrievalError}</span>{!retrievalLimited && <button type="button" onClick={() => requestReretrieval('relevant')} className="flex min-h-[40px] items-center gap-2 rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 text-sm font-medium text-[#2B2B2E]"><RefreshCw className="h-4 w-4" /> Try again</button>}</div>
                   : isGuide && !retrieval ? <p className="py-16 text-center text-[15px] leading-relaxed text-[#6B6B70]">This note is a guide, so it isn&apos;t searched. Write a note about something you&apos;re stuck on, and the sample notes that help will show up here.</p>
                   : !retrieval && (noteTooShortForRetrieval || !hasOtherNotes) ? <p className="py-16 text-center text-[15px] leading-relaxed text-[#6B6B70]">{noteTooShortForRetrieval ? `Write at least ${MIN_RELEVANCE_DRAFT_CHARS} characters, then find notes.` : 'Once you have another note, Ocreda can look for connections.'}</p>
                   : <>
                     {/* A run that stopped partway says so, rather than looking like one that found nothing. */}
-                    {/* Related notes but no card: one line above them, no empty block or search button,
-                        so it does not look like the search failed; the corner button reloads (Dec 1 feedback, item 6). */}
-                    {insightFailed ? <div className="pt-6">{failedNotice}</div> : retrieval && relatedCount ? <p className="pt-2 text-[15px] leading-relaxed text-[#6B6B70]">Nothing to act on here, but these notes relate to it.</p> : <div className="flex min-h-[320px] flex-col items-center justify-center gap-3.5 py-10 text-center">
+                    {insightFailed ? <div className="pt-6">{failedNotice}</div> : <div className="flex min-h-[320px] flex-col items-center justify-center gap-3.5 py-10 text-center">
                       <span className="text-[15px] text-[#6B6B70]">Nothing from your notes here.</span>
                       <button type="button" onClick={() => requestReretrieval('relevant')} disabled={requiresDomain} className="flex min-h-[40px] items-center gap-2 rounded-[10px] border border-[#D6D6DB] bg-white px-3.5 text-sm font-medium text-[#2B2B2E] hover:border-[#b9b9c0] disabled:opacity-50"><RefreshCw className="h-4 w-4" /> {retrieval ? 'Search again' : 'Find notes'}</button>
                       {onImport && <span className="text-[13px] text-[#8A8A90]">or <button type="button" onClick={onImport} className="text-[#55555B] underline underline-offset-[3px]">import notes</button></span>}
                     </div>}
                     {!insights.length && retrieval?.summary && <section data-clarity-mask="True" className="rounded-xl border border-[#EBD58A] bg-[#FDF7DE] p-5"><span className="text-[13px] font-semibold text-[#9A7400]">Insight</span><p className="mt-2 text-[15px] leading-relaxed text-[#3d3828]">{retrieval.summary}</p></section>}
-                    {relatedLists}
                     {goalPrompt}
                   </>}
               </div>
@@ -3326,7 +3437,7 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
             {aiLocked && !retrieval && !retrievalLoading ? <Paywall lapsed={lapsed} />
-              : retrievalLoading ? <div className="flex min-h-[360px] items-center justify-center gap-3 text-sm text-[#777]" role="status"><Loader2 className="h-5 w-5 animate-spin text-[#477bea]" /> Finding related notes{retrievalProgress?.agents_total ? ` · ${retrievalProgress.agents_done}/${retrievalProgress.agents_total}` : '…'}</div>
+              : retrievalLoading ? <SearchConstellation progress={retrievalProgress} />
               : retrievalError ? <div className="flex min-h-[360px] items-center justify-center text-center" role="alert"><div><h2 className="text-lg font-semibold">{retrievalLimited ? "Today's limit reached" : 'Could not retrieve notes'}</h2><p className="mt-3 max-w-sm text-sm leading-relaxed text-[#777]">{retrievalError}</p>{!retrievalLimited && <button type="button" onClick={() => requestReretrieval('relevant')} className="mt-5 rounded-md bg-[#477bea] px-4 py-2 text-sm text-white hover:bg-[#3d6ed7]">Try again</button>}</div></div>
               : <div className="mx-auto max-w-2xl">
                 <section aria-labelledby="suggestions-heading">
@@ -3345,8 +3456,8 @@ function NoteReadingWorkspace({ note, isNew = false, startDictating = false, pre
                     {retrieval?.insight_failed && !insights.length && surfacedNotes.length > 0 && <div className="rounded-xl border border-[#f0d9a8] bg-[#fff8e8] p-5"><h3 className="text-sm font-medium text-[#6f5100]">Suggestions did not finish</h3><p className="mt-2 text-xs leading-relaxed text-[#806b35]">The related notes are still available below.</p></div>}
                     {retrieval && !retrieval.insight_failed && !insights.length && !retrieval.summary && <div className="rounded-xl border border-[#e2e2e2] bg-white p-5 text-sm leading-relaxed text-[#777]">{relatedHere.length || relatedNotes.forWholeNote.length ? 'No suggestions to act on yet, but these notes relate to it.' : 'No suggestion changes your next step yet.'}</div>}
                     {!retrieval && (noteTooShortForRetrieval || !hasOtherNotes) && <div className="rounded-xl border border-[#e2e2e2] bg-white p-5 text-sm leading-relaxed text-[#777]">{noteTooShortForRetrieval ? `Write at least ${MIN_RELEVANCE_DRAFT_CHARS} characters, then choose Find related notes.` : 'Once you have another note, Ocreda can look for connections.'}</div>}
-                    {relatedHere.length > 0 && <RelatedNotesList key={`part-${selectedSectionId}`} heading={noteSections.length > 1 ? 'Also related to this part' : 'Also related'} results={relatedHere} notesById={noteById} onOpen={showCitedNote} />}
-                    {relatedNotes.forWholeNote.length > 0 && <RelatedNotesList heading={noteSections.length > 1 ? 'Also related to the whole note' : 'Also related'} results={relatedNotes.forWholeNote} notesById={noteById} onOpen={showCitedNote} />}
+                    {relatedHere.length > 0 && <RelatedNotesList key={`part-${selectedSectionId}`} heading={noteSections.length > 1 ? 'Other related notes to this part' : 'Other related notes'} results={relatedHere} notesById={noteById} noteId={note.id} onOpen={showCitedNote} onHide={hideRelatedNote} />}
+                    {relatedNotes.forWholeNote.length > 0 && <RelatedNotesList heading={noteSections.length > 1 ? 'Other related notes to the whole note' : 'Other related notes'} results={relatedNotes.forWholeNote} notesById={noteById} noteId={note.id} onOpen={showCitedNote} onHide={hideRelatedNote} />}
                     {goalPrompt}
                   </div>
                 </section>
@@ -3648,6 +3759,12 @@ const SUGGESTION_STYLES: Record<SuggestionKind, { label: string; border: string;
   extension: { label: 'Extension', border: 'border-[#d8c4ef]', badge: 'bg-[#eee2fb] text-[#7348a7]', action: 'bg-[#f6f0fc]', actionText: 'text-[#62408a]', quote: 'decoration-[#ad83d1]', outline: 'border-[#c8acea] bg-[#fbf8ff]', chip: 'border-[#d8c4ef] bg-[#f6f0fc] text-[#62408a]' },
   insight: { label: 'Insight', border: 'border-[#eadb99]', badge: 'bg-[#fff2b8] text-[#8a6a00]', action: 'bg-[#fff9df]', actionText: 'text-[#735d12]', quote: 'decoration-[#dfbf4f]', outline: 'border-[#e6d27c] bg-[#fffcef]', chip: 'border-[#eadb99] bg-[#fff9df] text-[#735d12]' },
 };
+
+/** A card's name. The yellow ones are named for what they are, since "insight" means every card (Dec 23). */
+function cardLabel(kind: SuggestionKind, insight: NoteInsight): string {
+  if (kind !== 'insight') return SUGGESTION_STYLES[kind].label;
+  return insight.decision_reminder ? 'Past decision' : 'Pattern';
+}
 
 const HIGHLIGHT_STYLES: Record<SuggestionKind, { idle: string; active: string }> = {
   contradiction: { idle: 'bg-[#ffe6e6] decoration-[#df7777]', active: 'bg-[#ffcfcf] decoration-[#c64747]' },
@@ -3952,15 +4069,42 @@ function CardAction({ insight, kind, decision, sourceTitle, sourceDate, sharedBy
 }
 
 /**
+ * What is recorded when a person opens a related note, closes it with the X or
+ * brings it back, so their own results can later be ranked by what they find
+ * useful. Ids, kinds and numbers only, never note text.
+ */
+type RelatedMatchProps = Record<string, string | number | boolean | null>;
+function relatedMatchProps(noteId: string, result: RelevanceResult, position: number, listed: number, relatedNote: Note): RelatedMatchProps {
+  return {
+    note_id: noteId,
+    related_note_id: result.note_id,
+    level: result.level ?? null,
+    score: result.relevance_score ?? null,
+    relation: result.relation_type ?? null,
+    direction: result.direction ?? null,
+    place: result.section_id && result.section_id !== 'whole' ? 'section' : 'whole',
+    position,
+    listed,
+    shared: Boolean(relatedNote.vault_id),
+  };
+}
+
+/**
  * Notes the search matched without a card: each with its name, date, the
  * one-line summary of what it says, and why it was picked. Opening one shows
  * it beside the note at the passage the match rested on.
  */
-function RelatedNotesList({ heading, results, notesById, onOpen }: {
+function RelatedNotesList({ noteId, heading, marked = false, results, notesById, onOpen, onHide }: {
+  /** The note these relate to. */
+  noteId: string;
   heading: string;
+  /** The heading names a part marked in the note, so it carries the same grey line. */
+  marked?: boolean;
   results: RelevanceResult[];
   notesById: Map<string, Note>;
   onOpen: (noteId: string, focus?: string) => void;
+  /** The X: hides this note here, for good. */
+  onHide: (noteId: string, match: RelatedMatchProps) => void;
 }) {
   // Every match that cleared its bar arrives; the strongest few show first.
   const [shown, setShown] = useState(RELATED_NOTES_PAGE_SIZE);
@@ -3968,23 +4112,25 @@ function RelatedNotesList({ heading, results, notesById, onOpen }: {
   // Each note as the notes under a synthesis show: its own words underlined in
   // blue, why it relates, then the note and its date (Dec 1 feedback, item 5).
   return <section aria-label={heading} className="flex flex-col gap-3 pt-2">
-    <h3 className="text-[13px] font-normal text-[#6B6B70]">{heading}</h3>
+    <h3 data-clarity-mask="True" className={`text-[13px] ${marked ? 'rounded-[6px] py-2 pl-3.5 pr-3 font-medium text-[#55555B]' : 'font-normal text-[#6B6B70]'}`} style={marked ? { background: '#E9E9ED', boxShadow: `inset 3px 0 0 ${RELATED_MARK_LINE}` } : undefined}>{heading}</h3>
     <ul className="flex flex-col gap-7">
-      {results.slice(0, shown).map((result) => {
+      {results.slice(0, shown).map((result, index) => {
         const relatedNote = notesById.get(result.note_id);
         if (!relatedNote) return null;
+        const match = relatedMatchProps(noteId, result, index + 1, results.length, relatedNote);
         const quote = plainNoteText(result.matched_text?.trim() ?? '');
         const summary = result.gist.trim() || notePreview(relatedNote);
         const reason = result.explanation.trim();
-        const openAtQuote = () => { track('related_note_opened', { shared: Boolean(relatedNote?.vault_id) }); onOpen(result.note_id, quote); };
-        return <li key={result.note_id} className="flex flex-col gap-2">
+        const openAtQuote = () => { track('related_note_opened', match); onOpen(result.note_id, quote); };
+        return <li key={result.note_id} className="relative flex flex-col gap-2 pr-9">
+          <button type="button" onClick={() => onHide(result.note_id, match)} aria-label={`Hide “${noteLabel(relatedNote)}” from this note’s related notes`} title="Not useful here" className="absolute -right-2.5 -top-1.5 flex h-10 w-10 items-center justify-center rounded-lg text-[#8A8A90] hover:bg-black/[0.05] hover:text-[#1B1B1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]"><X className="h-4 w-4" /></button>
           <p data-clarity-mask="True" className="text-[16px] leading-[1.75] text-[#6E6E74]">
             {quote
               ? <span role="button" tabIndex={0} onClick={openAtQuote} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openAtQuote(); } }} title="Open the note at these words" className={`cursor-pointer rounded-sm font-semibold text-[#1B1B1F] underline decoration-2 underline-offset-4 [box-decoration-break:clone] hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${SUGGESTION_STYLES.solution.quote}`}>“{quote}”</span>
               : <span className="text-[#2B2B2E]">{summary}</span>}
             {reason && <> {reason}</>}
           </p>
-          <button type="button" onClick={() => { track('related_note_opened', { shared: Boolean(relatedNote?.vault_id) }); onOpen(result.note_id, quote); }} className="self-start text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">
+          <button type="button" onClick={() => { track('related_note_opened', match); onOpen(result.note_id, quote); }} className="self-start text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">
             {relatedNote.shared_by ? `${relatedNote.shared_by}’s ` : ''}{noteLabel(relatedNote)} · {formatDate(relatedNote.created_at)} ↗
           </button>
         </li>;
@@ -4022,9 +4168,9 @@ function SuggestionCard({ insight, kind, decision, notesById, trigger, outbound 
   // When this note is the help, the badge says the earlier note is the one helped.
   const badgeLabel = outbound && kind === 'solution' ? 'Answers an earlier note'
     : outbound && kind === 'helps' ? 'Helps an earlier note'
-      : style.label;
+      : cardLabel(kind, insight);
   return (
-    <section data-clarity-mask="True" aria-label={`${style.label} suggestion`} className={`rounded-xl border bg-white shadow-sm ${style.border} ${compact ? 'p-4' : 'p-6'}`}>
+    <section data-clarity-mask="True" aria-label={`${cardLabel(kind, insight)} suggestion`} className={`rounded-xl border bg-white shadow-sm ${style.border} ${compact ? 'p-4' : 'p-6'}`}>
       <div className="flex items-center justify-between gap-2">
         <p className="flex min-w-0 items-center gap-2"><span className={`shrink-0 rounded-md px-2 py-1 text-xs font-medium ${style.badge}`}>{badgeLabel}</span></p>
         {kind === 'contradiction' && onChoose && !decision && <button type="button" onClick={(event) => { event.stopPropagation(); onChoose('rejected'); }} aria-label="Dismiss" title="Dismiss" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#999] hover:bg-[#f5f5f5] hover:text-[#555]"><X className="h-4 w-4" /></button>}
@@ -4037,6 +4183,7 @@ function SuggestionCard({ insight, kind, decision, notesById, trigger, outbound 
       {onChoose
         ? <CardAction insight={insight} kind={kind} decision={decision} sourceTitle={sourceTitle} sourceDate={sourceDate} sharedBy={source?.shared_by ?? null} outbound={outbound} onChoose={onChoose} onOpenSource={onOpenSource} />
         : <p className="mt-3 text-[11px] text-[#999]">Save the note to act on this.</p>}
+      {insight.decision && <div className="mt-5"><PastDecisionEvidence decision={insight.decision} notesById={notesById} onOpenSource={onOpenSource} /></div>}
       {cited.length > 0 && <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-[#ececef] pt-3 text-[11px] text-[#999]">
         <span>{outbound ? 'Where this applies' : 'Notes used'}</span>
         {cited.map((note) => <button key={note.id} type="button" onClick={(event) => { event.stopPropagation(); onOpenSource(note.id); }} className="truncate hover:text-[#477bea] hover:underline">{formatDate(note.created_at)} · {noteLabel(note)} ↗</button>)}
@@ -4055,6 +4202,10 @@ function SuggestionCard({ insight, kind, decision, notesById, trigger, outbound 
 const NOTE_VIEW_KEY = 'ocreda-note-suggestions-view';
 /** The id of the panel's last page, after the cards: related notes without a card. */
 const RELATED_PAGE = 'related';
+
+/** Marks the part an open page of related notes belongs to: grey, never a card's colour. */
+const RELATED_MARK: React.CSSProperties = { background: '#F0F0F3', borderRadius: 6 };
+const RELATED_MARK_LINE = '#8E8E96';
 
 /** A part's first few words, to name it in a heading. */
 function partOpening(text: string): string {
@@ -4214,15 +4365,48 @@ function designSynthesis(view: CardView, source: DesignSource, citedCount: numbe
     const words = plainNoteText(item.answer?.text ?? item.action);
     return { label: 'Will be added below your sentence', works: words, from: `${source.sharedBy ? `${source.sharedBy}’s` : 'Your'} exact words from ${where}`, accept: 'merged', acceptLabel: 'Merge', acceptText: words, dismiss: 'rejected', quiet: true };
   }
-  if (view.kind === 'insight') return { label: 'Insight', works: plainNoteText(item.action), from: item.decision_reminder ? '' : from, accept: 'confirmed', acceptLabel: 'Note', dismiss: 'rejected' };
+  if (view.kind === 'insight') return { label: cardLabel(view.kind, item), works: plainNoteText(item.action), from: item.decision_reminder ? '' : from, accept: 'confirmed', acceptLabel: 'Note', dismiss: 'rejected' };
   return null;
 }
 
+/**
+ * What a past decision rests on (PDF item 7): why it came back for this note,
+ * then the two sides they chose between, each in their words with its note.
+ */
+function PastDecisionEvidence({ decision, notesById, onOpenSource }: { decision: PastDecision; notesById: Map<string, Note>; onOpenSource: (noteId: string, focus?: string) => void }) {
+  const both = decision.choice === 'both';
+  // The side they picked first.
+  const sides = [...decision.sides].sort((a, b) => Number(b.chosen) - Number(a.chosen));
+  return <div data-clarity-mask="True" className="flex flex-col gap-7">
+    {decision.why && <section className="flex flex-col gap-2">
+      <h2 className="text-[13px] font-normal text-[#6B6B70]">Why it came back</h2>
+      <p className="text-[16px] leading-[1.75] text-[#2B2B2E]">{plainNoteText(decision.why)}</p>
+    </section>}
+    {sides.length > 0 && <section className="flex flex-col gap-3">
+      <h2 className="text-[13px] font-normal text-[#6B6B70]">{both ? 'What you said were both true' : 'What you chose between'}</h2>
+      <div className="flex flex-col gap-6">
+        {sides.map((side) => {
+          const note = notesById.get(side.note_id);
+          return <div key={`${side.note_id}:${side.text}`} className="flex flex-col items-start gap-1.5">
+            {!both && <h3 className={`flex items-center gap-1.5 text-[14px] ${side.chosen ? 'font-semibold text-[#7A5E00]' : 'text-[#6B6B70]'}`}>{side.chosen && <Check className="h-4 w-4" strokeWidth={2.6} aria-hidden />}{side.chosen ? 'You chose' : 'Over'}</h3>}
+            <p className={`whitespace-pre-line break-words text-[16px] leading-[1.75] ${side.chosen ? 'text-[#1B1B1F]' : 'text-[#6E6E74]'}`}>“{plainNoteText(side.text)}”</p>
+            {note
+              ? <button type="button" onClick={(event) => { event.stopPropagation(); onOpenSource(note.id, side.text); }} className="text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">{note.shared_by ? `${note.shared_by}’s ` : ''}{noteLabel(note)} · {formatDate(note.created_at)} ↗</button>
+              : <span className="text-[13px] text-[#6B6B70]">That note is no longer here.</span>}
+          </div>;
+        })}
+      </div>
+    </section>}
+  </div>;
+}
+
 /** "Your words and why it relates": the card's sentence with their quotes, and the notes it rests on. */
-function DesignEvidence({ view, cited, onOpenSource }: { view: CardView; cited: Note[]; onOpenSource: (noteId: string, focus?: string) => void }) {
+function DesignEvidence({ view, cited, notesById, onOpenSource }: { view: CardView; cited: Note[]; notesById: Map<string, Note>; onOpenSource: (noteId: string, focus?: string) => void }) {
   const noteLink = (note: Note) => <button key={note.id} type="button" onClick={(event) => { event.stopPropagation(); onOpenSource(note.id); }} className="text-left text-[13px] text-[#55555B] hover:text-[#1B1B1F] hover:underline">
     {note.shared_by ? `${note.shared_by}’s ` : ''}{noteLabel(note)} · {formatDate(note.created_at)} ↗
   </button>;
+  const decision = view.item.decision;
+  if (decision && (decision.why || decision.sides.length)) return <PastDecisionEvidence decision={decision} notesById={notesById} onOpenSource={onOpenSource} />;
   if (view.item.decision_reminder) return <div data-clarity-mask="True" className="flex flex-col items-start gap-1.5">{cited.map(noteLink)}</div>;
   // Each note on its own: what part it plays, its words and why it came back,
   // then the note itself (decided Nov 26, from the cofounder's card design).
@@ -4350,7 +4534,7 @@ function DesignSuggestionPanel({ view, position, total, notesById, outbound, onP
             <span className="text-[13px] text-[#6B6B70]">Why both are true</span>
             <p className="whitespace-pre-line text-[17px] leading-relaxed text-[#1B1B1F]">{view.decision.text}</p>
           </div>}
-          <div style={{ opacity: choice === 'today' ? 0.4 : 1 }} className="transition-opacity"><DesignEvidence view={view} cited={cited} onOpenSource={onOpenSource} /></div>
+          <div style={{ opacity: choice === 'today' ? 0.4 : 1 }} className="transition-opacity"><DesignEvidence view={view} cited={cited} notesById={notesById} onOpenSource={onOpenSource} /></div>
           {pending && <section aria-label="Which is true" className="flex flex-col gap-2.5 rounded-[14px] border p-5" style={{ borderColor: tone.soft, background: tone.tint }}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold" style={{ color: tone.ink }}>Which is true?</span>
@@ -4378,7 +4562,7 @@ function DesignSuggestionPanel({ view, position, total, notesById, outbound, onP
             <p className={`${sheet ? 'text-[19px]' : 'text-[23px] tracking-[-0.01em]'} leading-[1.4] text-[#111114] ${synthesis.quiet ? 'font-medium' : 'font-semibold'}`}>{choice === 'merged' && view.decision?.text ? plainNoteText(view.decision.text) : synthesis.works}</p>
             {synthesis.from && <span className={`${sheet ? 'text-[11px]' : 'text-xs'} text-[#55555B]`}>{synthesis.from}</span>}
           </section>
-          <DesignEvidence view={view} cited={cited} onOpenSource={onOpenSource} />
+          <DesignEvidence view={view} cited={cited} notesById={notesById} onOpenSource={onOpenSource} />
           {buttons && !sheet && <div className="flex flex-wrap gap-2 border-t border-[#E2E2E6] pt-6">{buttons}</div>}
         </>}
       </div>
@@ -4410,7 +4594,7 @@ function DesignDrop({ view, notesById, outbound, onOpenSource }: {
       {view.kind === 'contradiction' && <p className="text-[15px] leading-normal text-[#3A3A40]">You chose: <b className="font-semibold" style={{ color: tone.ink }}>{designChoiceLabel(choice, source)}</b></p>}
       {choice === 'both' && view.decision?.text && <p className="whitespace-pre-line text-[15px] leading-normal text-[#3A3A40]">Why both are true: {view.decision.text}</p>}
     </section>
-    <DesignEvidence view={view} cited={cited} onOpenSource={onOpenSource} />
+    <DesignEvidence view={view} cited={cited} notesById={notesById} onOpenSource={onOpenSource} />
   </div>;
 }
 
@@ -4535,51 +4719,6 @@ function AnnotationFlip({ summary, relevance, flipped, onFlip }: {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-/**
- * What the relevance panel shows while the readers run. The bar and counts come
- * from real progress events, one per reader as it finishes. The title ticker
- * underneath is a glimpse of the notes being searched, not a claim about which
- * one is being read at this instant — the readers work through them in parallel.
- */
-function SearchProgress({ notes, progress }: { notes: Note[]; progress: RelevanceProgress | null }) {
-  const titles = useMemo(() => notes.map((note) => splitNote(note).title.trim()).filter(Boolean), [notes]);
-  const [tick, setTick] = useState(() => Math.floor(Math.random() * 1000));
-
-  useEffect(() => {
-    if (titles.length < 2) return;
-    const timer = window.setInterval(() => setTick((value) => value + 1), 1100);
-    return () => window.clearInterval(timer);
-  }, [titles.length]);
-
-  const done = progress?.agents_done ?? 0;
-  const total = progress?.agents_total ?? 0;
-  const matches = progress?.matches ?? 0;
-  // A sliver of bar before the first reader finishes, so it reads as started.
-  const percent = total ? Math.max(4, Math.round((done / total) * 100)) : 2;
-  const title = titles.length ? titles[tick % titles.length] : '';
-
-  return (
-    <div data-clarity-mask="True" className="mb-3">
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="flex items-center gap-2 text-[#555]">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#477bea]" />
-          {total ? `${done} of ${total} readers done` : 'Searching notes…'}
-        </span>
-        <span className={matches ? 'font-medium text-[#477bea]' : 'text-[#aaa]'}>
-          {matches ? `${matches} ${matches === 1 ? 'match' : 'matches'} so far` : 'No matches yet'}
-        </span>
-      </div>
-      <div className="mt-2 h-1 overflow-hidden rounded-full bg-[#eceef3]" role="progressbar" aria-label="Search progress" aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={done}>
-        <div className="h-full rounded-full bg-[#477bea] transition-[width] duration-500 ease-out motion-reduce:transition-none" style={{ width: `${percent}%` }} />
-      </div>
-      <p className="mt-2 truncate text-[11px] text-[#999]" aria-hidden="true">
-        Reading {notes.length} {notes.length === 1 ? 'note' : 'notes'}
-        {title && <> · <span className="text-[#666]">“{title}”</span></>}
-      </p>
     </div>
   );
 }

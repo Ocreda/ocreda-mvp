@@ -536,7 +536,7 @@ test('a well-formed insight is kept, with its anchor taken from the draft itself
 
 test('an empty insights list is a valid answer, not a failure, and still says what the note is doing', () => {
   const raw = JSON.stringify({ intent: 'learning', insights: [] });
-  assert.deepStrictEqual(parseInsightResponse(raw, parseOpts()), { insights: [], goal_suggestions: [], intent: 'learning', failed: false });
+  assert.deepStrictEqual(parseInsightResponse(raw, parseOpts()), { insights: [], goal_suggestions: [], intent: 'learning', failed: false, checks: { dropped: {}, redirected: 0 } });
 });
 
 test('a missing or unknown note intent is reported as null, not guessed', () => {
@@ -786,8 +786,19 @@ test('an inbound solution ignores any problem field', () => {
   assert.strictEqual(insight.answer.note_id, 'n1');
 });
 
-test('an outbound extension is dropped: there is nothing of theirs to merge into this note', () => {
-  assert.strictEqual(first(insightJson({ kind: 'extension', answer: quote('nobody took $15') }), outboundOpts), undefined);
+test('an extension quoting a past note is kept even when the agents called that note outbound', () => {
+  // The card's own words win over the agents' direction (Dec 15).
+  const out = parseInsightResponse(insightJson({ kind: 'extension', answer: quote('nobody took $15') }), outboundOpts);
+  assert.strictEqual(out.insights[0].kind, 'extension');
+  assert.strictEqual(out.insights[0].direction, 'inbound');
+  assert.strictEqual(out.insights[0].answer.text, 'Nobody took $15');
+  assert.deepStrictEqual(out.checks, { dropped: {}, redirected: 1 });
+});
+
+test('an outbound extension with nothing of theirs to merge is dropped', () => {
+  const out = parseInsightResponse(insightJson({ kind: 'extension', answer: quote('words that are not in the note') }), outboundOpts);
+  assert.deepStrictEqual(out.insights, []);
+  assert.deepStrictEqual(out.checks.dropped, { outbound_extension: 1 });
 });
 
 test('the insight prompt keeps dates out of the card sentence, which the card already shows correctly', () => {
@@ -1323,7 +1334,7 @@ test('an unlabelled idea is a solution when its solves and helps matches mostly 
   assert.strictEqual(three.kind, 'situation', "the split's label wins");
 });
 
-test('rule 1: a solution idea gets no inbound solves or helps, but keeps its outbound problems', () => {
+test('rule 1: help offered to a solution idea is turned around, and other matches are left alone', () => {
   const out = rules({
     sections: [sec('1', 'solution'), sec('2', 'situation')],
     results: [
@@ -1334,8 +1345,15 @@ test('rule 1: a solution idea gets no inbound solves or helps, but keeps its out
       match({ note_id: 'fix-for-situation', section_id: '2' }),
     ],
   });
-  assert.deepStrictEqual(out.results.map((r) => r.note_id), ['evidence', 'old-problem', 'fix-for-situation']);
-  assert.strictEqual(out.dropped.help_for_solution, 2);
+  // Turned around rather than dropped, so a lesson keeps its best card (Dec 15).
+  assert.deepStrictEqual(out.results.map((r) => [r.note_id, r.direction, Boolean(r.direction_flipped)]), [
+    ['fix-for-solution', 'outbound', true],
+    ['help-for-solution', 'outbound', true],
+    ['evidence', 'inbound', false],
+    ['old-problem', 'outbound', false],
+    ['fix-for-situation', 'inbound', false],
+  ]);
+  assert.strictEqual(out.flipped, 2);
 });
 
 test('rule 5: nothing is ever marked on a note someone shared; it can only inform the draft', () => {
@@ -1368,10 +1386,11 @@ test('rule 5: "you solved this before" is never about a shared note', () => {
   assert.strictEqual(shared.added_solvers, 0);
 });
 
-test('rule 1: a match on the whole draft is held back only when every idea is a solution', () => {
+test('rule 1: a match on the whole draft is turned around only when every idea is a solution', () => {
   const whole = match({ note_id: 'w', section_id: 'whole' });
-  assert.strictEqual(rules({ sections: [sec('1', 'solution'), sec('2', 'situation')], results: [whole] }).results.length, 1);
-  assert.strictEqual(rules({ sections: [sec('1', 'solution'), sec('2', 'solution')], results: [whole] }).results.length, 0);
+  const directions = (second) => rules({ sections: [sec('1', 'solution'), sec('2', second)], results: [whole] }).results.map((r) => r.direction);
+  assert.deepStrictEqual(directions('situation'), ['inbound']);
+  assert.deepStrictEqual(directions('solution'), ['outbound']);
 });
 
 test('rule 1: a card offering help to a solution idea is dropped even if the model writes one', () => {
@@ -1545,11 +1564,12 @@ test('a search applies the card rules before the insight call and reports them i
       { note_id: 'a', level: 5, relation_type: 'solves', direction: 'inbound', explanation: 'x' },
       { note_id: 'b', level: 5, relation_type: 'solves', direction: 'outbound', explanation: 'y' },
     ] }),
-    findInsight: async (results) => { insightSaw = results.map((r) => r.note_id); return { insights: [], goal_suggestions: [], intent: null, failed: false }; },
+    findInsight: async (results) => { insightSaw = results.map((r) => [r.note_id, r.direction]); return { insights: [], goal_suggestions: [], intent: null, failed: false }; },
     onFunnel: (value) => { funnel = value; },
   });
-  assert.deepStrictEqual(insightSaw, ['b']);
-  assert.deepStrictEqual(funnel.dropped_by_rules, { help_for_solution: 1, already_settled: 0, turned_down: 0, onto_shared: 0 });
+  assert.deepStrictEqual(insightSaw, [['a', 'outbound'], ['b', 'outbound']]);
+  assert.deepStrictEqual(funnel.dropped_by_rules, { already_settled: 0, turned_down: 0, onto_shared: 0 });
+  assert.strictEqual(funnel.flipped, 1);
   assert.strictEqual(funnel.added_solvers, 0);
 });
 
@@ -1603,7 +1623,8 @@ test('a new draft opposing a saved decision gets a grounded, dated insight', asy
       draft, notes, results, sections, history, context: { domain: null, goal: null }, excludeNoteId: null,
       generate: async (prompt) => {
         assert.match(prompt, /decision_conflicts/);
-        return JSON.stringify({ decision_conflicts: [{ index: 0, anchor: 'I work better at night' }] });
+        assert.match(prompt, /WHY tells them why this decision came back/);
+        return JSON.stringify({ decision_conflicts: [{ index: 0, anchor: 'I work better at night', why: '  Your new note plans for nights.\nYou had decided on mornings. ' }] });
       },
     }),
   });
@@ -1613,6 +1634,83 @@ test('a new draft opposing a saved decision gets a grounded, dated insight', asy
   assert.strictEqual(card.anchor, 'I work better at night');
   assert.strictEqual(card.action, 'You decided “I work better in the morning” on Nov 24, 2026.');
   assert.deepStrictEqual(card.note_ids, ['morning']);
+  // The card explains itself: why it came back, and both sides, the turned-down one too.
+  assert.deepStrictEqual(card.decision, {
+    choice: 'today',
+    why: 'Your new note plans for nights. You had decided on mornings.',
+    sides: [
+      { note_id: 'morning', text: 'I work better in the morning', chosen: true },
+      { note_id: 'night', text: 'I work better at night', chosen: false },
+    ],
+  });
+});
+
+test('a past decision opens the note that holds the words it quotes, and survives a missing why', async () => {
+  const history = readCardHistory([{ ...contradictionChoice, choice: 'earlier' }]);
+  const out = await findInsight({
+    draft: 'Mornings are when I do my best work.', notes: [note('morning'), note('night')], results: [hit('morning', 0.9), hit('night', 0.9)], history,
+    context: { domain: null, goal: null }, excludeNoteId: null,
+    generate: async () => JSON.stringify({ decision_conflicts: [{ index: 0, anchor: 'Mornings are when I do my best work' }] }),
+  });
+  const [card] = out.insights;
+  assert.deepStrictEqual(card.note_ids, ['night']);
+  assert.strictEqual(card.decision.why, '');
+  assert.deepStrictEqual(card.decision.sides.map((side) => side.chosen), [false, true]);
+});
+
+test('both sides count as chosen when they said both are true', () => {
+  const [decision] = readCardHistory([{ ...contradictionChoice, choice: 'both', text: 'Mornings for writing' }]).resolved;
+  assert.strictEqual(decision.stance, 'Mornings for writing');
+  assert.deepStrictEqual(decision.sides.map((side) => side.chosen), [true, true]);
+});
+
+test('a pattern needs two past notes, and its headline says what it means now', async () => {
+  const draft = 'Another call where they asked about price.';
+  const ask = async (cited) => {
+    let prompt = '';
+    const out = await findInsight({
+      draft, notes: [{ ...note('a'), raw_text: 'Call one\n\nThey kept asking who else uses it before anything.' }, { ...note('b'), raw_text: 'Call two\n\nThey wanted to know who else uses it, again.' }],
+      results: [hit('a', 0.9), hit('b', 0.9)], context: { domain: null, goal: null }, excludeNoteId: null,
+      generate: async (value) => {
+        prompt = value;
+        return JSON.stringify({ intent: 'reflecting', insights: [{
+          kind: 'pattern', anchor: 'they asked about price', text: 'You heard {1} before.', quotes: [{ note_id: 'a', text: 'who else uses it' }],
+          pattern: 'People say price but ask who else uses it. Bring a customer name this time.', note_ids: cited,
+        }] });
+      },
+    });
+    return { out, prompt };
+  };
+  const two = await ask(['a', 'b']);
+  assert.strictEqual(two.out.insights[0].action, 'People say price but ask who else uses it. Bring a customer name this time.');
+  assert.match(two.prompt, /at least two past notes/);
+  assert.match(two.prompt, /what that means for the note being written/);
+  const one = await ask(['a']);
+  assert.deepStrictEqual(one.out.insights, []);
+  assert.deepStrictEqual(one.out.checks.dropped, { pattern_from_one_note: 1 });
+});
+
+test('a pattern that quotes only in its evidence is kept, but never on a misquote', async () => {
+  // The shape of a real reply (Dec 23): the sentence repeats the headline.
+  const headline = 'Price led both calls. Listen for the question underneath it.';
+  const ask = (secondQuote) => findInsight({
+    draft: 'Priya kept coming back to the price.',
+    notes: [{ ...note('a'), raw_text: 'Call one\n\nShe spent most of the call on price, then asked who else uses it.' }, { ...note('b'), raw_text: 'Call two\n\nPrice came up first. Then he asked if he could trust us with data.' }],
+    results: [hit('a', 0.9), hit('b', 0.9)], context: { domain: null, goal: null }, excludeNoteId: null,
+    generate: async () => JSON.stringify({ intent: 'capturing', insights: [{
+      kind: 'pattern', anchor: 'kept coming back to the price', text: headline, pattern: headline, note_ids: ['a', 'b'],
+      quotes: [{ note_id: 'a', text: 'asked who else uses it' }, { note_id: 'b', text: secondQuote }],
+      evidence: [{ note_id: 'a', heading: 'Call one', text: 'She {1}.' }, { note_id: 'b', heading: 'Call two', text: 'You wrote {2}.' }],
+    }] }),
+  });
+  const [card] = (await ask('Price came up first')).insights;
+  assert.strictEqual(card.action, headline);
+  assert.strictEqual(card.text, 'She {1}. You wrote {2}.');
+  assert.deepStrictEqual(card.quotes.map((quote) => quote.note_id), ['a', 'b']);
+  assert.strictEqual(card.evidence.length, 2);
+  const misquoted = await ask('He never mentioned price');
+  assert.deepStrictEqual(misquoted.insights, []);
+  assert.deepStrictEqual(misquoted.checks.dropped, { quote_not_in_note: 1 });
 });
 
 test('decision reminders reject unknown decisions, invented passages, and verbatim agreement', async () => {

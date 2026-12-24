@@ -178,6 +178,30 @@ mark.key-point-highlight {
   .animate-ocreda-slide-in-right { animation: none; }
 }
 
+/* The search drawing: the newest point pulses, the note in the middle breathes,
+   and a line to it draws itself when a related note turns up. */
+@keyframes ocreda-star-pulse {
+  from { transform: scale(1); opacity: 0.45; }
+  to { transform: scale(3.4); opacity: 0; }
+}
+@keyframes ocreda-note-breathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.08; }
+  50% { transform: scale(1.12); opacity: 0.16; }
+}
+@keyframes ocreda-link-in {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.ocreda-star-pulse, .ocreda-note-breathe { transform-box: fill-box; transform-origin: center; }
+.ocreda-star-pulse { animation: ocreda-star-pulse 1.5s ease-out infinite; }
+.ocreda-note-breathe { animation: ocreda-note-breathe 3s ease-in-out infinite; }
+.ocreda-link-in { stroke-dasharray: 1; animation: ocreda-link-in 700ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .ocreda-star-pulse { animation: none; opacity: 0.2; }
+  .ocreda-note-breathe { animation: none; opacity: 0.12; }
+  .ocreda-link-in { animation: none; }
+}
+
 /* While exploring the sample notes, a banner sits above everything, and every
    full-screen surface starts below it so it is never covered. */
 :root { --sample-banner-height: 40px; }
