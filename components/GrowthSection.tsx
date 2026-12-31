@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import type { AdminPerson } from '@/lib/admin-analytics';
-import { GrowthPeriod, growthPeriods, GrowthUnit } from '@/lib/growth';
+import { growthChange, GrowthPeriod, growthPeriods, GrowthUnit } from '@/lib/growth';
 
 const UNITS: { id: GrowthUnit; label: string; current: string; last: string; before: string; shown: string }[] = [
   { id: 'day', label: 'Daily', current: 'Today', last: 'Yesterday', before: 'the day before', shown: 'days' },
@@ -14,6 +14,13 @@ const UNITS: { id: GrowthUnit; label: string; current: string; last: string; bef
 function periodName(period: GrowthPeriod, unit: GrowthUnit): string {
   const start = parseISO(period.start);
   return unit === 'month' ? format(start, 'MMMM yyyy') : unit === 'week' ? `Week of ${format(start, 'MMM d')}` : format(start, 'EEE, MMM d');
+}
+
+/** Such as "+50% from 4 the week before". */
+function changeText(period: GrowthPeriod | undefined, before: string): string {
+  if (!period || period.joinedBefore === null) return 'Nothing earlier to compare with';
+  const change = growthChange(period);
+  return change ? `${change} from ${period.joinedBefore} ${before}` : `${period.joinedBefore} ${before}`;
 }
 
 /** A round number at or above the highest bar, even so its half is whole too. */
@@ -30,10 +37,6 @@ export default function GrowthSection({ people, today }: { people: AdminPerson[]
   const periods = useMemo(() => growthPeriods(people.map((person) => person.signed_up), unit, today), [people, unit, today]);
   const current = periods[periods.length - 1];
   const last = periods[periods.length - 2];
-  const before = periods[periods.length - 3];
-  const change = !last || !before ? 'Nothing earlier to compare with'
-    : before.joined === 0 ? `${before.joined} ${words.before}`
-      : `${last.joined >= before.joined ? '+' : '−'}${Math.abs(Math.round(((last.joined - before.joined) / before.joined) * 100))}% from ${before.joined} ${words.before}`;
   const top = axisTop(Math.max(0, ...periods.map((period) => period.joined)));
   const labelEvery = Math.ceil(periods.length / 6);
 
@@ -49,7 +52,7 @@ export default function GrowthSection({ people, today }: { people: AdminPerson[]
       <dl className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           { label: `${words.current} so far`, value: current.joined, note: current.joined === 1 ? 'new person' : 'new people' },
-          { label: words.last, value: last?.joined ?? 0, note: change },
+          { label: words.last, value: last?.joined ?? 0, note: changeText(last, words.before) },
           { label: 'Everyone', value: people.length, note: 'have an account' },
         ].map((item) => <div key={item.label}>
           <dt className="text-xs text-muted-foreground">{item.label}</dt>
@@ -69,10 +72,11 @@ export default function GrowthSection({ people, today }: { people: AdminPerson[]
             <ul className="absolute inset-0 flex">
               {periods.map((period, index) => {
                 const side = index < periods.length / 3 ? 'left-0' : index >= (periods.length * 2) / 3 ? 'right-0' : 'left-1/2 -translate-x-1/2';
-                return <li key={period.start} tabIndex={0} aria-label={`${periodName(period, unit)}: ${period.joined} joined, ${period.total} in total`} className="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none hover:bg-muted/60 focus-visible:bg-muted">
+                return <li key={period.start} tabIndex={0} aria-label={`${periodName(period, unit)}: ${period.joined} joined, ${changeText(period, words.before)}, ${period.total} in total`} className="group relative flex h-full min-w-0 flex-1 items-end justify-center px-px outline-none hover:bg-muted/60 focus-visible:bg-muted">
                   <span className={`w-full max-w-[24px] rounded-t bg-[#487BE9] ${period.current ? 'opacity-50' : ''}`} style={{ height: `${(period.joined / top) * 100}%` }} />
                   <span className={`pointer-events-none absolute top-0 z-10 hidden whitespace-nowrap rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-md group-hover:block group-focus-visible:block ${side}`}>
                     <span className="block text-sm font-semibold text-foreground">{period.joined} joined</span>
+                    <span className="block text-foreground">{changeText(period, words.before)}</span>
                     <span className="block">{periodName(period, unit)}{period.current ? ', so far' : ''}</span>
                     <span className="block">{period.total.toLocaleString()} people in total</span>
                   </span>
@@ -91,9 +95,9 @@ export default function GrowthSection({ people, today }: { people: AdminPerson[]
       <details className="mt-4 text-sm">
         <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Show the numbers</summary>
         <table className="mt-2 w-full max-w-md text-left text-sm">
-          <thead className="text-[11px] uppercase tracking-wider text-muted-foreground"><tr><th className="py-2 pr-3 font-medium">Period</th><th className="py-2 pr-3 text-right font-medium">Joined</th><th className="py-2 pr-3 text-right font-medium">Total</th></tr></thead>
+          <thead className="text-[11px] uppercase tracking-wider text-muted-foreground"><tr><th className="py-2 pr-3 font-medium">Period</th><th className="py-2 pr-3 text-right font-medium">Joined</th><th className="py-2 pr-3 text-right font-medium">Change</th><th className="py-2 pr-3 text-right font-medium">Total</th></tr></thead>
           <tbody>{[...periods].reverse().map((period) => <tr key={period.start} className="border-t border-border">
-            <td className="py-2 pr-3">{periodName(period, unit)}</td><td className="py-2 pr-3 text-right tabular-nums">{period.joined}</td><td className="py-2 pr-3 text-right tabular-nums">{period.total}</td>
+            <td className="py-2 pr-3">{periodName(period, unit)}</td><td className="py-2 pr-3 text-right tabular-nums">{period.joined}</td><td className="py-2 pr-3 text-right tabular-nums">{growthChange(period) ?? '—'}</td><td className="py-2 pr-3 text-right tabular-nums">{period.total}</td>
           </tr>)}</tbody>
         </table>
       </details>
