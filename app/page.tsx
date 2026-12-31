@@ -794,12 +794,12 @@ export default function OcredaHome() {
   };
   // The ready-made vault being added, which fills the screen until it is there.
   const [addingVault, setAddingVault] = useState<StarterVault | null>(null);
-  const startWithVault = async (vault: StarterVault) => {
+  const startWithVault = async (vault: StarterVault, from: 'landing' | 'empty_home') => {
     if (!userId || addingVault) return;
     setAddingVault(vault); setError(''); setImportError('');
     try {
       await addStarterVault(vault);
-      track('starter_vault_added', { vault: vault.slug });
+      track('starter_vault_added', { vault: vault.slug, from });
       setVaults(await listVaults());
       askFirstThought(userId, false, vault.id);
       setFirstThought({ vaultId: vault.id });
@@ -822,7 +822,7 @@ export default function OcredaHome() {
     if (!start) return;
     if (start.kind === 'vault') {
       const vault = starterVaultById(start.vaultId);
-      if (vault && !sampleMode && !loadFailed) void startWithVault(vault);
+      if (vault && !sampleMode && !loadFailed) void startWithVault(vault, 'landing');
       return;
     }
     if (!isEmpty) return;
@@ -1167,7 +1167,7 @@ export default function OcredaHome() {
         {activeProject && activePage ? <ProjectPageWorkspace key={activePage.id} project={activeProject} page={activePage} notes={notes} muses={muses} projects={projects} saving={saving} onBack={() => setActivePageId(null)} onChange={(page) => updateProjectPage(activeProject.id, page)} onAddNote={() => openNewNote()} onOpenNote={openExistingNote} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onDelete={() => removeProjectPage(activeProject.id, activePage.id)} />
           : activeProject ? <ProjectPagesGrid project={activeProject} onBack={() => { setActiveProjectId(null); setActivePageId(null); }} onAddPage={() => createProjectPage(activeProject.id)} onOpenPage={(page) => setActivePageId(page.id)} onEdit={() => setProjectEditor({ project: activeProject, title: activeProject.title, description: activeProject.description })} onDelete={() => removeProject(activeProject.id)} />
           : loadFailed && notes.length === 0 ? <LoadFailed sample={sampleMode} onRetry={retryLoad} email={user?.email ?? ''} onOpenImport={() => setImportOpen(true)} />
-          : isEmpty ? <EmptyWorkspace onPickVault={(vault) => void startWithVault(vault)} displayName={displayName} userEmail={user?.email ?? ''} existingDomains={muses} onImport={handleImport} onOpenImport={() => setImportOpen(true)} onTrySamples={user && !sampleMode ? startWithSamples : undefined} importError={importError} progress={importProgress} />
+          : isEmpty ? <EmptyWorkspace onPickVault={(vault) => void startWithVault(vault, 'empty_home')} displayName={displayName} userEmail={user?.email ?? ''} existingDomains={muses} onImport={handleImport} onOpenImport={() => setImportOpen(true)} onTrySamples={user && !sampleMode ? startWithSamples : undefined} importError={importError} progress={importProgress} />
           : activeVault ? <VaultDetail vault={activeVault} busy={saving} onClose={() => setActiveVaultId(null)} onOpenNote={(note) => { track('shared_note_opened', { from: 'vault' }); setActiveSharedNoteId(note.id); }} onToggleRetrieval={() => void toggleVaultRetrieval(activeVault)} onRemove={() => void deleteVault(activeVault)} />
           : activeMuse || showUnsorted ? <MuseDetail title={showUnsorted ? ORPHANS_MUSE : activeMuse ?? ''} notes={showUnsorted ? unsortedNotes : notesByMuse.get(activeMuse ?? '') ?? []} muses={muses} onMoveNotes={moveNotesToDomain} isUnsorted={showUnsorted} busy={saving} onClose={closeLibrary} onAddNote={() => openNewNote(showUnsorted ? ORPHANS_MUSE : activeMuse ?? ORPHANS_MUSE)} onOpenNote={openExistingNote} onEdit={() => { const meta = muses.find((item) => item.title === activeMuse); if (meta) setMuseEditor({ originalTitle: meta.title, title: meta.title, description: meta.description }); }} onDelete={() => { if (activeMuse) void removeMuse(activeMuse); }} onShare={sampleMode || showUnsorted ? undefined : () => void shareNotes(notesByMuse.get(activeMuse ?? '') ?? [])} onShareNotes={sampleMode ? undefined : shareNotes} />
           : view === 'muses' ? <MuseGrid muses={muses} projects={projects} notes={notes} notesByMuse={notesByMuse} busy={saving} onClose={closeLibrary} onAddNote={(muse) => openNewNote(muse ?? ORPHANS_MUSE)} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onEditMuse={(muse) => setMuseEditor({ originalTitle: muse.title, title: muse.title, description: muse.description })} onDeleteMuse={(title) => void removeMuse(title)} onOpenNote={openExistingNote} />

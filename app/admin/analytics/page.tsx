@@ -9,7 +9,7 @@ import Navigation from '@/components/Navigation';
 import SidebarMain from '@/components/SidebarMain';
 import { useAuth } from '@/lib/auth-context';
 import { isAdmin } from '@/lib/admin-usage';
-import { AdminAnalytics, AdminPeople, AdminPerson, AnalyticsPerson, ANALYTICS_WINDOWS, AnalyticsRange, getAdminAnalytics, getAdminPeople } from '@/lib/admin-analytics';
+import { AdminAnalytics, AdminPeople, AdminPerson, AnalyticsPerson, ANALYTICS_WINDOWS, AnalyticsRange, getAdminAnalytics, getAdminPeople, getVaultPicks, VaultPicks } from '@/lib/admin-analytics';
 import GrowthSection from '@/components/GrowthSection';
 import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
 
@@ -105,6 +105,8 @@ export default function AdminAnalyticsPage() {
   // Everyone with an account. Loads apart, so the rest of the page works without it.
   const [everyone, setEveryone] = useState<AdminPeople | null>(null);
   const [everyoneError, setEveryoneError] = useState('');
+  const [vaultPicks, setVaultPicks] = useState<VaultPicks[] | null>(null);
+  const [vaultPicksError, setVaultPicksError] = useState('');
   const [sortBy, setSortBy] = useState<'active' | 'trial'>('active');
 
   useEffect(() => {
@@ -139,6 +141,9 @@ export default function AdminAnalyticsPage() {
     getAdminPeople()
       .then((loaded) => { if (active) { setEveryone(loaded); setEveryoneError(''); } })
       .catch((err) => { if (active) setEveryoneError(err instanceof Error ? err.message : "Couldn't load names, free trials and growth right now."); });
+    getVaultPicks()
+      .then((loaded) => { if (active) { setVaultPicks(loaded); setVaultPicksError(''); } })
+      .catch((err) => { if (active) setVaultPicksError(err instanceof Error ? err.message : "Couldn't load vault picks right now."); });
     return () => { active = false; };
   }, [allowed, reloads]);
 
@@ -307,6 +312,21 @@ export default function AdminAnalyticsPage() {
                         </table>
                       </div>}
                     </Section>
+
+                    {(vaultPicks || vaultPicksError) && <Section title="Famous people’s vaults" note="Number of people, since the start">
+                      {vaultPicksError || !vaultPicks ? <p className="text-sm text-muted-foreground">{vaultPicksError}</p> : <table className="w-full text-left text-sm">
+                        <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                          <tr><th className="py-2 pr-3 font-medium">Vault</th><th className="py-2 pr-3 text-right font-medium">Picked on landing page</th><th className="py-2 pr-3 text-right font-medium">Have it now</th></tr>
+                        </thead>
+                        <tbody>
+                          {vaultPicks.map((vault) => <tr key={vault.id} className="border-t border-border">
+                            <td className="py-2 pr-3">{vault.name}</td>
+                            <td className="py-2 pr-3 text-right tabular-nums">{count(vault.landing)}</td>
+                            <td className="py-2 pr-3 text-right tabular-nums">{count(vault.have)}</td>
+                          </tr>)}
+                        </tbody>
+                      </table>}
+                    </Section>}
 
                     <Section title="Sharing" note="Is sharing used, and do shared notes help?">
                       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">

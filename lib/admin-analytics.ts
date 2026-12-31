@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { STARTER_VAULTS } from './starter-vaults';
 import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
 
 /**
@@ -169,6 +170,32 @@ export async function getAdminPeople(): Promise<AdminPeople> {
     throw new Error("Couldn't load names, free trials and growth right now.");
   }
   return data as AdminPeople;
+}
+
+export interface VaultPicks {
+  id: string;
+  name: string;
+  /** People who picked it on the landing page and signed in. */
+  landing: number;
+  /** People who have it now, however they added it. */
+  have: number;
+}
+
+/** How many people picked and have each famous person's vault, most owned first, from admin_vault_picks() (migration 20261231120000). */
+export async function getVaultPicks(): Promise<VaultPicks[]> {
+  let counts: { landing: Record<string, number>; have: Record<string, number> };
+  if (IS_LOCAL_MODE) counts = { landing: { [STARTER_VAULTS[0].slug]: 8 }, have: { [STARTER_VAULTS[0].id]: 8, [STARTER_VAULTS[1].id]: 3 } };  // DEV-LOCAL-MODE
+  else {
+    const { data, error } = await supabase.rpc('admin_vault_picks');
+    if (error) {
+      if (error.code === 'PGRST202' || error.code === '42883') throw new Error('Vault picks are not set up yet: run 20261231120000_admin_vault_picks.sql on Supabase.');
+      throw new Error("Couldn't load vault picks right now.");
+    }
+    counts = data;
+  }
+  return STARTER_VAULTS
+    .map((vault) => ({ id: vault.id, name: vault.name, landing: counts.landing[vault.slug] ?? 0, have: counts.have[vault.id] ?? 0 }))
+    .sort((a, b) => b.have - a.have || b.landing - a.landing);
 }
 
 // DEV-LOCAL-MODE: example people, some of whom are in exampleAnalytics too.
