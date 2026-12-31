@@ -1,0 +1,9 @@
+# Capítulo 9: la naturaleza de las creencias · Trading in the Zone
+
+La idea central: Las creencias no son la realidad. Son ideas sobre cómo es la realidad, que aprendí por lo que viví o por lo que me dijeron. Douglas dice que funcionan como una fuerza: deciden qué información percibo, cómo la interpreto, qué espero y qué hago. Dos personas frente al mismo hecho ven cosas distintas porque creen cosas distintas. Una creencia no tiene que ser cierta para gobernarme. Solo tiene que estar activa.
+
+El problema: Tomo mis creencias por hechos. No las veo como algo que aprendí. Las vivo como la forma en que el mundo es. Por eso no las reviso. Douglas da tres características que las hacen difíciles de cambiar. Se resisten a cualquier fuerza que quiera alterarlas. Piden expresarse, y lo hacen aunque yo quiera otra cosa. Y siguen actuando aunque yo no sea consciente de ellas. Así puedo querer con todas mis ganas ser disciplinado y tener debajo una creencia aprendida de niño que empuja para el otro lado.
+
+La solución: Empezar a mirar mis creencias como objetos que tengo, y no como la realidad. Preguntarme, ante una reacción fuerte, qué tendría que estar creyendo para sentir esto. Ponerlas por escrito. Juzgarlas por una sola cosa: si me ayudan a lograr lo que quiero o si me lo impiden. No intentar destruir una creencia a la fuerza. Douglas dice que se les quita la energía poco a poco y se la pasa a otra más útil, con experiencia repetida y con la voluntad de cambiar. Es educación, no una recomendación de operar.
+
+Douglas cuenta que un programa de televisión puso a un hombre en una avenida de Chicago con un cartel que decía dinero gratis, solo hoy. Tenía los bolsillos llenos de billetes. Miles de personas pasaron a su lado y lo esquivaron. Solo una se detuvo, y pidió una moneda para el autobús.

@@ -366,7 +366,7 @@ export default function ProfilePage() {
             <p className="text-[11px] text-muted-foreground/50 mt-3">
               {sampleMode
                 ? 'You are exploring the sample notes. Your own notes are hidden until you turn this off, and notes you write meanwhile stay with the samples.'
-                : 'Explore a ready-made vault of 68 notes. While it is on, only the samples are shown and searched; your own notes are hidden, not changed.'}
+                : 'Explore a sample vault of 68 notes. While it is on, only the samples are shown and searched; your own notes are hidden, not changed.'}
             </p>
             {samplesMessage && <p className="text-xs text-muted-foreground mt-2" role="status">{samplesMessage}</p>}
           </div>

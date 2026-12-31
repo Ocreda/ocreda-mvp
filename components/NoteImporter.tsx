@@ -269,7 +269,7 @@ export default function NoteImporter({
           {domainDrafts.map((domain, index) => (
             <div key={domain.key} className="relative rounded-xl border border-[#e2e4e9] bg-[#fafafb] p-3">
               <input data-clarity-mask="True"
-                autoFocus={index === 0}
+                autoFocus={centerActions && index === 0}  // Only in its own window: on the empty home it would scroll the page down to here.
                 maxLength={80}
                 value={domain.title}
                 onChange={(event) => setDomainDrafts((current) => current.map((item) => item.key === domain.key ? { ...item, title: event.target.value } : item))}

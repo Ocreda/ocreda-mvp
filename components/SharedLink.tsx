@@ -1,6 +1,9 @@
 'use client';
 
 import SiteFooter from '@/components/SiteFooter';
+import HowItWorks from '@/components/HowItWorks';
+import { useIsNewPerson } from '@/components/LifeGoalOnboarding';
+import { askFirstThought, firstThoughtDue } from '@/lib/onboarding-start';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,14 +19,10 @@ import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
  * The page a share link opens: who shared, and the Topics their notes are in.
  * Without an account it also says how Ocreda works, and opening a Topic asks
  * the visitor to sign in. Signed in, a Topic opens to its notes, and one
- * button adds them all to your own (PDF item 4, Dec 21).
+ * button adds them all to your own (PDF item 4, Dec 21). For someone who just
+ * signed up here they are added without asking, so their app is not empty
+ * (Dec 28).
  */
-
-const HOW_IT_WORKS = [
-  { title: 'Write notes as you go', text: 'Ideas, lessons, things you read. No folders or tags to keep up.' },
-  { title: 'Your notes come back to you', text: 'While you write, Ocreda brings up the older notes that matter to what you are working on.' },
-  { title: 'See how they connect', text: 'It shows where a note supports, extends or contradicts another, in your own words.' },
-];
 
 function bodyOf(note: SharedNote): string {
   return (note.text ?? '').trim().split('\n').slice(1).join('\n').trim();
@@ -86,6 +85,7 @@ export default function SharedLink({ token }: { token: string }) {
   // The viewer's vault for this person and how this link compares with it, kept current after accepting.
   const [vault, setVault] = useState<SharedLinkView['vault']>(null);
   const [error, setError] = useState('');
+  const isNewPerson = useIsNewPerson();
 
   useEffect(() => {
     if (authLoading) return;
@@ -159,10 +159,23 @@ export default function SharedLink({ token }: { token: string }) {
       track('shared_notes_added', { notes: accepted.added + accepted.updated, updated: accepted.updated, status: accepted.status });
       setVault({ name: accepted.vaultName, joined: true, status: 'current' });
       setView((current) => current && { ...current, notes: current.notes.map((note) => ({ ...note, change: null })) });
+      return true;
     }
-    catch (err) { setError(err instanceof Error && err.message ? err.message : 'These notes could not be added. Please try again.'); }
+    catch (err) { setError(err instanceof Error && err.message ? err.message : 'These notes could not be added. Please try again.'); return false; }
     finally { setCopying(false); }
   };
+
+  // Added without asking for someone who just signed up from this link, who
+  // stays to read. If adding fails, the button below is still there.
+  const autoAdded = useRef(false);
+  useEffect(() => {
+    if (!signedIn || !user || state !== 'ready' || !view || view.isOwner || autoAdded.current) return;
+    if (!isNewPerson) return;
+    autoAdded.current = true;
+    if (view.vault?.status === 'current') return;
+    void addToMyNotes().then((added) => { if (added) askFirstThought(user.id, false); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNewPerson, signedIn, state, token, view]);
 
   if (authLoading || state === 'loading') {
     return <div className="flex min-h-[100dvh] items-center justify-center bg-white"><Loader2 className="h-7 w-7 animate-spin text-[#477bea]" /></div>;
@@ -219,7 +232,7 @@ export default function SharedLink({ token }: { token: string }) {
             ) : vault?.status === 'current' ? (
               <>
                 <p data-clarity-mask="True" className="flex items-center gap-2 text-sm text-[#333]"><Check className="h-4 w-4 shrink-0 text-[#2e9a5b]" aria-hidden /><span>These notes are in your “{vault.name}” vault, under Shared with me. Ocreda will bring them up while you write.</span></p>
-                <Link href="/" className="mt-3 inline-block shrink-0 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] sm:mt-0">Open my notes</Link>
+                <Link href="/" className="mt-3 inline-block shrink-0 rounded-md bg-[#477bea] px-4 py-2 text-sm font-medium text-white hover:bg-[#3d6ed7] sm:mt-0">{user && firstThoughtDue(user.id, false) ? 'Try it now' : 'Open my notes'}</Link>
               </>
             ) : (
               <>
@@ -240,15 +253,7 @@ export default function SharedLink({ token }: { token: string }) {
           <section className="mt-6 rounded-xl border border-[#e6e7eb] bg-white p-5" aria-labelledby="how-ocreda-works">
             <h2 id="how-ocreda-works" className="text-sm font-semibold text-[#222]">How Ocreda works</h2>
             <p className="mt-1 text-sm text-[#777]">You don’t look for your notes. They come to you.</p>
-            <ol className="mt-4 grid gap-4 sm:grid-cols-3">
-              {HOW_IT_WORKS.map((step, index) => (
-                <li key={step.title}>
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#eef2ff] text-xs font-semibold text-[#477bea]">{index + 1}</div>
-                  <h3 className="mt-2 text-sm font-medium text-[#222]">{step.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-[#777]">{step.text}</p>
-                </li>
-              ))}
-            </ol>
+            <div className="mt-4"><HowItWorks /></div>
           </section>
         )}
 

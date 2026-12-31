@@ -1,0 +1,9 @@
+# Capítulo 10: cómo los recuerdos, las asociaciones y las creencias manejan la información · The Disciplined Trader
+
+La idea central: La mente no recibe el mundo tal como es. Lo recibe ya filtrado. Douglas explica que cada experiencia deja un recuerdo, que la mente asocia de forma automática lo nuevo con lo que se le parece, y que con el tiempo esos recuerdos se organizan en creencias. A partir de ahí la creencia decide qué información entra y cuál se descarta. Se forma un círculo cerrado. La creencia dirige lo que se percibe, lo percibido dirige la acción, y el resultado de la acción vuelve a confirmar la creencia.
+
+El problema: El círculo se sostiene solo y desde adentro no se nota. Douglas describe dos formas en que aparece al operar. El trader que teme equivocarse solo ve la información que le da la razón y no registra la que lo contradice, aunque esté en la misma pantalla. El trader que teme perder cierra las ganadoras demasiado pronto y deja correr las perdedoras, y así produce justo la pérdida que quería evitar. En los dos casos el miedo crea lo que teme, y la persona lo toma como una prueba de que tenía motivos para temer.
+
+La solución: Saber que el filtro existe. Douglas pide desconfiar de la sensación de estar viendo todo, sobre todo cuando hay dinero en juego. Preguntarse qué información estoy dejando fuera y qué tendría que ver para cambiar de opinión. Y entender que una creencia no se cambia discutiendo con ella, sino exponiéndose de forma deliberada a experiencias que no confirme. Es educación, no una recomendación de operar.
+
+El capítulo usa el ejemplo de un hombre que se paró en la avenida Michigan de Chicago con un cartel que ofrecía dinero gratis solo por ese día. Tenía los bolsillos llenos de billetes y casi nadie se acercó. La gente no rechazó el dinero. No pudo verlo, porque en su idea del mundo nadie regala dinero en la calle.

@@ -11,6 +11,7 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "build:functions": "tsc supabase/functions/_shared/relevance.ts supabase/functions/_shared/gemini.ts supabase/functions/_shared/note-why-experiment.ts supabase/functions/_shared/embeddings.ts --outDir .relevance-build --module commonjs --target es2020 --skipLibCheck",
+    "build:vaults": "node scripts/build-starter-vaults.cjs",
     "try:relevance": "npm run build:functions && node scripts/try-relevance.cjs",
     "test:relevance": "npm run build:functions && node scripts/relevance.test.cjs",
     "embed:all": "npm run build:functions && node scripts/embed-all-notes.cjs",

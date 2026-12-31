@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
-import { Loader as Loader2, RefreshCw } from 'lucide-react';
+import { ArrowDown, ChevronsUpDown, Loader as Loader2, RefreshCw } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import SidebarMain from '@/components/SidebarMain';
 import { useAuth } from '@/lib/auth-context';
 import { isAdmin } from '@/lib/admin-usage';
-import { AdminAnalytics, ANALYTICS_WINDOWS, AnalyticsRange, getAdminAnalytics } from '@/lib/admin-analytics';
+import { AdminAnalytics, AdminPeople, AdminPerson, AnalyticsPerson, ANALYTICS_WINDOWS, AnalyticsRange, getAdminAnalytics, getAdminPeople } from '@/lib/admin-analytics';
+import GrowthSection from '@/components/GrowthSection';
 import { IS_LOCAL_MODE } from '@/dev/local-mode';  // DEV-LOCAL-MODE
 
 /**
@@ -63,6 +64,31 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   </section>;
 }
 
+const DAY_MS = 86_400_000;
+
+/** Trials about to end first, then the ones that ended, latest first, then everyone with no trial to watch. */
+function byTrialEnd(a: AdminPerson, b: AdminPerson): number {
+  const group = { active: 0, ended: 1, past_due: 2, subscribed: 3, not_started: 4 };
+  if (a.trial !== b.trial) return group[a.trial] - group[b.trial];
+  const ends = (person: AdminPerson) => Date.parse(person.trial_ends_at ?? person.signed_up);
+  return a.trial === 'active' ? ends(a) - ends(b) : ends(b) - ends(a);
+}
+
+function TrialCell({ person }: { person: AdminPerson | undefined }) {
+  if (!person) return <span className="text-muted-foreground">—</span>;
+  if (person.trial === 'subscribed') return <>Subscribed</>;
+  if (person.trial === 'past_due') return <>Payment failed</>;
+  if (person.trial === 'not_started' || !person.trial_ends_at) return <span className="text-muted-foreground">Not started</span>;
+  const ends = parseISO(person.trial_ends_at);
+  if (person.trial === 'ended') return <span className="text-muted-foreground">Ended {format(ends, 'MMM d')}</span>;
+  const left = Math.ceil((ends.getTime() - Date.now()) / DAY_MS);
+  return <><span className={left <= 7 ? 'font-medium text-amber-800 dark:text-amber-300' : ''}>{left <= 1 ? 'Less than a day left' : `${left} days left`}</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Ends {format(ends, 'MMM d')}</span></>;
+}
+
+function SortButton({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" onClick={onClick} className={`inline-flex items-center gap-1 whitespace-nowrap uppercase tracking-wider hover:text-foreground ${on ? 'font-semibold text-foreground' : 'font-medium'}`}>{children}{on ? <ArrowDown className="h-3 w-3" aria-hidden="true" /> : <ChevronsUpDown className="h-3 w-3" aria-hidden="true" />}</button>;
+}
+
 export default function AdminAnalyticsPage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -76,6 +102,10 @@ export default function AdminAnalyticsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [reloads, setReloads] = useState(0);
+  // Everyone with an account. Loads apart, so the rest of the page works without it.
+  const [everyone, setEveryone] = useState<AdminPeople | null>(null);
+  const [everyoneError, setEveryoneError] = useState('');
+  const [sortBy, setSortBy] = useState<'active' | 'trial'>('active');
 
   useEffect(() => {
     if (!user) { router.replace('/auth'); return; }
@@ -102,6 +132,25 @@ export default function AdminAnalyticsPage() {
     // rangeKey stands for range, which is a new object on every change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowed, rangeKey, reloads]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    let active = true;
+    getAdminPeople()
+      .then((loaded) => { if (active) { setEveryone(loaded); setEveryoneError(''); } })
+      .catch((err) => { if (active) setEveryoneError(err instanceof Error ? err.message : "Couldn't load names, free trials and growth right now."); });
+    return () => { active = false; };
+  }, [allowed, reloads]);
+
+  const accounts = useMemo(() => new Map((everyone?.people ?? []).map((person) => [person.user_id, person])), [everyone]);
+  const nameByEmail = useMemo(() => new Map((everyone?.people ?? []).map((person) => [person.email, person.name])), [everyone]);
+  /** By activity: people who used the app in these days. By trial: everyone, as a trial also runs out for people who went quiet. */
+  const rows = useMemo((): { id: string; account?: AdminPerson; use?: AnalyticsPerson }[] => {
+    const used = data?.users ?? [];
+    if (sortBy === 'active' || !everyone) return used.map((use) => ({ id: use.user_id, account: accounts.get(use.user_id), use }));
+    const useById = new Map(used.map((use) => [use.user_id, use]));
+    return [...everyone.people].sort(byTrialEnd).map((account) => ({ id: account.user_id, account, use: useById.get(account.user_id) }));
+  }, [accounts, data, everyone, sortBy]);
 
   /** Custom starts on the last 7 days, kept within the data. */
   const chooseCustom = () => {
@@ -212,14 +261,19 @@ export default function AdminAnalyticsPage() {
                       </div>
                     </Section>
 
-                    <Section title="Per person" note="Most active first">
-                      {data.users.length === 0 ? <p className="text-sm text-muted-foreground">No one used the app in this window.</p> : <div className="overflow-x-auto">
-                        <table className="w-full min-w-[860px] text-left text-sm">
+                    {everyoneError && <p className="mb-6 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">{everyoneError}</p>}
+                    {everyone && everyone.people.length > 0 && <GrowthSection people={everyone.people} today={everyone.today} />}
+
+                    <Section title="Per person" note={sortBy === 'trial' ? 'Everyone with an account, free trial ending soonest first' : 'People who used the app in these days, most active first'}>
+                      {everyone && !everyone.billing_launched && <p className="mb-2 text-[11px] text-muted-foreground">Free trials start once billing launches. Everyone who joined before that gets the full trial from the launch day.</p>}
+                      {rows.length === 0 && sortBy === 'active' && !everyone ? <p className="text-sm text-muted-foreground">No one used the app in this window.</p> : <div className="overflow-x-auto">
+                        <table className="w-full min-w-[960px] text-left text-sm">
                           <thead className="text-[11px] uppercase tracking-wider text-muted-foreground">
                             <tr>
                               <th className="py-2 pr-3 font-medium">Person</th>
+                              {everyone && <th className="py-2 pr-3 font-medium" aria-sort={sortBy === 'trial' ? 'ascending' : undefined}><SortButton on={sortBy === 'trial'} onClick={() => setSortBy('trial')}>Free trial</SortButton></th>}
                               <th className="py-2 pr-3 text-right font-medium">Days active</th>
-                              <th className="py-2 pr-3 text-right font-medium">Active time</th>
+                              <th className="py-2 pr-3 text-right font-medium" aria-sort={sortBy === 'active' ? 'descending' : undefined}><SortButton on={sortBy === 'active'} onClick={() => setSortBy('active')}>Active time</SortButton></th>
                               <th className="py-2 pr-3 text-right font-medium">Visits</th>
                               <th className="py-2 pr-3 text-right font-medium">Notes written · edited · searches</th>
                               <th className="py-2 pr-3 text-right font-medium">Cards opened / accepted / dismissed</th>
@@ -228,8 +282,15 @@ export default function AdminAnalyticsPage() {
                             </tr>
                           </thead>
                           <tbody>
-                            {data.users.map((person) => <tr key={person.user_id} className="border-t border-border align-top">
-                              <td className="py-2 pr-3"><span className="font-medium text-foreground">{person.email ?? person.user_id.slice(0, 8)}</span><span className="block text-[11px] text-muted-foreground">First seen {format(parseISO(person.first_seen), 'MMM d, yyyy')}</span></td>
+                            {rows.length === 0 && <tr className="border-t border-border"><td colSpan={9} className="py-3 text-muted-foreground">No one used the app in this window.</td></tr>}
+                            {rows.map(({ id, account, use: person }) => <tr key={id} className="border-t border-border align-top">
+                              <td className="py-2 pr-3">
+                                <span className="font-medium text-foreground">{account?.name ?? account?.email ?? person?.email ?? id.slice(0, 8)}</span>
+                                {account?.name && account.email && <span className="block text-[11px] text-muted-foreground">{account.email}</span>}
+                                <span className="block text-[11px] text-muted-foreground">{account ? `Joined ${format(parseISO(account.signed_up), 'MMM d, yyyy')}` : person && `First seen ${format(parseISO(person.first_seen), 'MMM d, yyyy')}`}</span>
+                              </td>
+                              {everyone && <td className="whitespace-nowrap py-2 pr-3"><TrialCell person={account} /></td>}
+                              {person ? <>
                               <td className="py-2 pr-3 text-right tabular-nums">{count(person.days_active)} <span className="text-[11px] text-muted-foreground">of {data.days}</span><span className="block whitespace-nowrap text-[11px] text-muted-foreground">{count(person.days_found_value)} found value</span>{person.estimated_days > 0 && <span className="block whitespace-nowrap text-[11px] text-muted-foreground">{count(person.estimated_days)} estimated</span>}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{minutes(person.active_minutes)}{person.sample_minutes > 0 && <span className="block whitespace-nowrap text-[11px] text-muted-foreground">{minutes(person.sample_minutes)} in samples</span>}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{count(person.sessions)}<span className="block whitespace-nowrap text-[11px] text-muted-foreground">{count(person.valuable_sessions)} valuable · {count(person.bounced_sessions)} left at once</span></td>
@@ -237,6 +298,10 @@ export default function AdminAnalyticsPage() {
                               <td className="py-2 pr-3 text-right tabular-nums">{count(person.cards_opened)} / {count(person.cards_accepted)} / {count(person.cards_dismissed)}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{count(person.related_opened)}{(person.share_links_created > 0 || person.shared_notes_opened > 0) && <span className="block whitespace-nowrap text-[11px] text-muted-foreground">{count(person.share_links_created)} links shared · {count(person.shared_notes_opened)} shared notes used</span>}</td>
                               <td className="py-2 pr-3 text-[12px] text-muted-foreground">{formatDistanceToNow(parseISO(person.last_seen), { addSuffix: true })}</td>
+                              </> : <>
+                                <td colSpan={6} className="py-2 pr-3 text-muted-foreground">Didn’t use the app in these days</td>
+                                <td className="py-2 pr-3 text-[12px] text-muted-foreground">{account?.last_seen ? formatDistanceToNow(parseISO(account.last_seen), { addSuffix: true }) : 'Never'}</td>
+                              </>}
                             </tr>)}
                           </tbody>
                         </table>
@@ -267,7 +332,7 @@ export default function AdminAnalyticsPage() {
                           </thead>
                           <tbody>
                             {data.sharing.links.map((link) => <tr key={`${link.email}-${link.created_at}`} className="border-t border-border">
-                              <td className="py-2 pr-3">{link.email ?? '—'}{link.revoked && <span className="ml-1.5 rounded bg-muted px-1 text-[10px] text-muted-foreground">turned off</span>}</td>
+                              <td className="py-2 pr-3">{nameByEmail.get(link.email) ?? link.email ?? '—'}{link.revoked && <span className="ml-1.5 rounded bg-muted px-1 text-[10px] text-muted-foreground">turned off</span>}</td>
                               <td className="py-2 pr-3 text-[12px] text-muted-foreground">{format(parseISO(link.created_at), 'MMM d, yyyy')}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{count(link.notes)}</td>
                               <td className="py-2 pr-3 text-right tabular-nums">{count(link.views)}</td>

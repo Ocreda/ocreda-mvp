@@ -1,0 +1,9 @@
+# Capítulo 15: la psicología del movimiento del precio · The Disciplined Trader
+
+La idea central: La última parte del libro vuelve al mercado, ahora visto desde las personas. Douglas reduce el movimiento del precio a su forma más simple. Un precio existe cuando dos traders con opiniones opuestas sobre el futuro aceptan cerrar una operación. El precio sube cuando quienes quieren comprar están dispuestos a pagar más que el último precio, y baja cuando quienes quieren vender aceptan menos. El precio va hacia donde empuja la fuerza mayor. Una gráfica es el registro de esa lucha entre grupos de personas.
+
+El problema: El trader mira la gráfica como si fueran líneas con vida propia. Olvida que detrás de cada vela hay gente con dinero en riesgo, con miedo y con esperanza. Douglas explica que esos grupos no son iguales. Tienen objetivos distintos y aguantan distinto antes de asustarse. Cuando el precio va contra un grupo, llega un punto en que ese grupo tiene que salir, y su salida empuja el precio todavía más. Quien no piensa en eso se sorprende con movimientos que tenían una lógica humana clara. También describe la costumbre de seguir al que sigue, en la que cada uno mira lo que hacen los demás y nadie sabe quién empezó.
+
+La solución: Leer el precio preguntándose quién está atrapado. Quién compró arriba y necesita que suba. Quién vendió abajo y está sufriendo. Qué grupo tendría que rendirse para que el movimiento siga. Douglas propone ver los niveles donde el precio se detiene como recuerdos colectivos de los traders, y los desequilibrios entre grupos como la fuente del impulso. No es predecir. Es entender qué fuerzas hay y de qué lado conviene no estar. Es educación, no una recomendación de operar.
+
+El capítulo se apoya en lo que Douglas vio en Chicago, donde trabajó junto al piso de la bolsa y pudo observar a los operadores comprando y vendiendo a viva voz.

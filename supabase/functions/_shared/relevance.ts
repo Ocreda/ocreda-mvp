@@ -1482,12 +1482,17 @@ function foldChar(ch: string): string {
   return ch.toLowerCase();
 }
 
-/** Lowercased, whitespace-collapsed text, with a map back to original offsets. */
+/**
+ * Lowercased, whitespace-collapsed text without the asterisks of bold and
+ * italics, which a model leaves out when it quotes, with a map back to
+ * original offsets.
+ */
 function foldWithMap(text: string): { folded: string; map: number[] } {
   let folded = "";
   const map: number[] = [];
   let lastWasSpace = true;
   for (let i = 0; i < text.length; i++) {
+    if (text[i] === "*") continue;
     const isSpace = /\s/.test(text[i]);
     if (isSpace && lastWasSpace) continue;
     folded += isSpace ? " " : foldChar(text[i]);
@@ -1499,17 +1504,23 @@ function foldWithMap(text: string): { folded: string; map: number[] } {
 
 /**
  * Locates a quoted passage in the text it was quoted from, forgiving case,
- * spacing, curly quotes, and a stray wrapping quote or ellipsis. Returns
+ * spacing, bold and italics, curly quotes, and a stray wrapping quote or ellipsis. Returns
  * offsets into the original text, or null when the quote is not really there.
  */
 export function findAnchor(text: string, anchor: string): { start: number; end: number } | null {
   const trimmed = anchor.trim().replace(/^["'“‘.…\s]+|["'”’…\s]+$/g, "").replace(/\.{3}$/, "").trim();
   if (trimmed.length < MIN_ANCHOR_CHARS) return null;
   const needle = foldWithMap(trimmed).folded.trim();
+  if (needle.length < MIN_ANCHOR_CHARS) return null;
   const { folded, map } = foldWithMap(text);
   const at = folded.indexOf(needle);
   if (at === -1) return null;
   return { start: map[at], end: map[at + needle.length - 1] + 1 };
+}
+
+/** Quoted words without the asterisks of bold and italics: a quote can begin or end inside them, leaving half a pair. */
+function withoutEmphasis(text: string): string {
+  return text.replace(/\*+(?=\S)|(\S)\*+/g, "$1");
 }
 
 export interface InsightMatch {
@@ -1762,7 +1773,7 @@ export function parseInsightResponse(
     const words = (value as Record<string, unknown>).text;
     if (typeof words !== "string") return null;
     const span = findAnchor(draft, words.slice(0, MAX_ANSWER_CHARS * 2));
-    return span && span.end - span.start <= MAX_ANSWER_CHARS ? { note_id: "", text: draft.slice(span.start, span.end) } : null;
+    return span && span.end - span.start <= MAX_ANSWER_CHARS ? { note_id: "", text: withoutEmphasis(draft.slice(span.start, span.end)) } : null;
   };
   const maxInsights = maxInsightsFor(sections);
   const quoteFrom = (value: unknown, limit: number): InsightQuote | null => {
@@ -1775,7 +1786,7 @@ export function parseInsightResponse(
     if (!span || span.end - span.start > limit) return null;
     // The card names the note already; quoting all of it buries the point.
     const wholeNote = source.length >= WHOLE_NOTE_MIN_CHARS && span.end - span.start >= source.length * WHOLE_NOTE_SHARE;
-    return wholeNote ? null : { note_id: noteId, text: source.slice(span.start, span.end) };
+    return wholeNote ? null : { note_id: noteId, text: withoutEmphasis(source.slice(span.start, span.end)) };
   };
   const sectionIds = new Set(sections.map((section) => section.id));
   const sectionFor = (span: { start: number } | null, noteIds: string[]): string =>

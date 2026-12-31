@@ -1,0 +1,9 @@
+# Capítulo 1: el camino al éxito, análisis fundamental, técnico o mental · Trading in the Zone
+
+La idea central: Douglas dice que hay tres formas de buscar resultados en el mercado. El análisis fundamental, que estudia la oferta y la demanda. El análisis técnico, que estudia los patrones del precio. Y el análisis mental, que estudia al propio trader. Las dos primeras dan oportunidades. La tercera decide si las aprovecho. Los que ganan de forma constante piensan distinto de los demás: aceptaron el riesgo de verdad, y por eso operan sin miedo.
+
+El problema: Sé leer el mercado y aun así no gano con constancia. Douglas llama a esto la brecha entre lo que entiendo y lo que hago. Veo la entrada y dudo. No defino mi riesgo antes de entrar. No corto la pérdida. Cierro la ganancia antes de tiempo o la dejo volverse pérdida. Creo que me falta más análisis, y busco otro indicador u otro método. Lo que me falta está en mi actitud: le tengo miedo a equivocarme, a perder dinero, a quedarme afuera y a dejar ganancia sobre la mesa. Ese miedo me hace ver el mercado como una amenaza y elegir mal.
+
+La solución: Dejar de buscar la respuesta en más conocimiento del mercado y trabajar en mi forma de pensar. Aceptar el riesgo antes de cada operación, de modo que una pérdida no me sorprenda ni me duela más de lo previsto. Definir siempre dónde salgo si me equivoco. Entender que no necesito saber qué va a pasar para ganar dinero. Buscar un estado mental sin miedo y sin euforia, en el que hago lo que mi plan dice. Douglas aclara que esa actitud no es un don, se aprende. Esto es educación y no una recomendación de operar. El trading conlleva riesgo y nada de esto promete resultados.
+
+Mark Douglas llegó a Chicago en 1981 para operar futuros. En menos de un año perdió su casa, su auto y casi todo lo que tenía. Contó que al quedarse sin nada que proteger dejó de tener miedo, y que por primera vez vio el mercado con claridad. De ahí salió todo lo que enseñó después.

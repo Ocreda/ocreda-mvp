@@ -3,10 +3,14 @@
 import { useId, useState } from 'react';
 import { LIFE_BACKGROUND_MAX_LENGTH, LIFE_GOAL_MAX_LENGTH, type LifeGoalAnswers } from '@/lib/life-goal-profile';
 
-export default function LifeGoalForm({ initial, onSave, onSkip, onCancel }: {
+export default function LifeGoalForm({ initial, onSave, required = false, submitLabel = 'Save changes', onGiveUp, onCancel }: {
   initial: LifeGoalAnswers;
   onSave: (answers: LifeGoalAnswers) => Promise<void>;
-  onSkip?: () => Promise<void>;
+  /** Both answers are needed (onboarding). In the profile either may be emptied. */
+  required?: boolean;
+  submitLabel?: string;
+  /** Offered only after saving failed, so a fault on our side never locks anyone out. */
+  onGiveUp?: () => void;
   /** Shows a Cancel button (the profile, where the form opens from Edit). */
   onCancel?: () => void;
 }) {
@@ -15,6 +19,8 @@ export default function LifeGoalForm({ initial, onSave, onSkip, onCancel }: {
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saving = status === 'saving';
   const changed = answers.goal.trim() !== initial.goal || answers.background.trim() !== initial.background;
+
+  const ready = required ? Boolean(answers.goal.trim() && answers.background.trim()) : changed;
 
   const submit = async (action: () => Promise<void>) => {
     setStatus('saving');
@@ -31,7 +37,7 @@ export default function LifeGoalForm({ initial, onSave, onSkip, onCancel }: {
   return (
     <form className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
-      if (!saving && changed) void submit(() => onSave(answers));
+      if (!saving && ready) void submit(() => onSave(answers));
     }}>
       <div className="space-y-1.5">
         <label htmlFor={`${id}-goal`} className="block text-sm font-medium">What do you want in life?</label>
@@ -49,9 +55,9 @@ export default function LifeGoalForm({ initial, onSave, onSkip, onCancel }: {
         {status === 'error' && <p role="alert" className="mr-auto text-sm text-destructive">Couldn’t save your answers. Try again.</p>}
         {status === 'saved' && <p role="status" className="mr-auto text-sm text-muted-foreground">Saved</p>}
         {onCancel && <button type="button" disabled={saving} onClick={onCancel} className="rounded-xl px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-60">Cancel</button>}
-        {onSkip && <button type="button" disabled={saving} onClick={() => void submit(onSkip)} className="rounded-xl px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-60">Skip for now</button>}
-        <button type="submit" disabled={saving || !changed} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
-          {saving ? 'Saving…' : onSkip ? 'Save and continue' : 'Save changes'}
+        {onGiveUp && status === 'error' && <button type="button" onClick={onGiveUp} className="rounded-xl px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground">Continue without saving</button>}
+        <button type="submit" disabled={saving || !ready} className="rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
+          {saving ? 'Saving…' : submitLabel}
         </button>
       </div>
     </form>

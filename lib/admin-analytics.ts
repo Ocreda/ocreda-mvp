@@ -138,6 +138,51 @@ export async function getAdminAnalytics(range: AnalyticsRange): Promise<AdminAna
   return data as AdminAnalytics;
 }
 
+export type TrialState = 'not_started' | 'active' | 'ended' | 'subscribed' | 'past_due';
+
+/** Someone with an account, whether or not they used the app lately. */
+export interface AdminPerson {
+  user_id: string;
+  email: string | null;
+  /** From their profile or Google account. Null when neither has one. */
+  name: string | null;
+  signed_up: string;
+  last_seen: string | null;
+  trial: TrialState;
+  /** Null until billing launches. */
+  trial_ends_at: string | null;
+}
+
+export interface AdminPeople {
+  /** Today in UTC. */
+  today: string;
+  billing_launched: boolean;
+  people: AdminPerson[];
+}
+
+/** Everyone with an account, from admin_people() (migration 20261230120000). */
+export async function getAdminPeople(): Promise<AdminPeople> {
+  if (IS_LOCAL_MODE) return examplePeople();  // DEV-LOCAL-MODE
+  const { data, error } = await supabase.rpc('admin_people');
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') throw new Error('Names, free trials and growth are not set up yet: run 20261230120000_admin_people.sql on Supabase.');
+    throw new Error("Couldn't load names, free trials and growth right now.");
+  }
+  return data as AdminPeople;
+}
+
+// DEV-LOCAL-MODE: example people, some of whom are in exampleAnalytics too.
+function examplePeople(): AdminPeople {
+  const now = Date.now();
+  const at = (days: number) => new Date(now + days * 86_400_000).toISOString();
+  const person = (email: string, name: string | null, joined: number, trial: TrialState = joined < 30 ? 'active' : 'ended'): AdminPerson => (
+    { user_id: email, email, name, signed_up: at(-joined), last_seen: at(-joined / 3), trial, trial_ends_at: at(30 - joined) });
+  const others = Array.from({ length: 34 }, (_, index) => person(`person${index + 1}@example.com`, index % 3 ? `Example Person ${index + 1}` : null, Math.round((index * index) / 7) + 2.2));
+  return { today: new Date(now).toISOString().slice(0, 10), billing_launched: true, people: [
+    person('maya@example.com', 'Maya Example', 26.5), person('sam@example.com', 'Sam Example', 70, 'subscribed'), person('lee@example.com', null, 12), person('kim@example.com', 'Kim Example', 29.6), ...others,
+  ] };
+}
+
 // DEV-LOCAL-MODE: example numbers so the page can be seen without Supabase.
 function exampleAnalytics(range: AnalyticsRange): AdminAnalytics {
   const now = new Date();

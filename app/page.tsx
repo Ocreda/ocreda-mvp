@@ -24,10 +24,14 @@ import { loadNotesUsing, loadSharedRetrieval, SharedRetrieval, storeSharedRetrie
 import { defaultNoteTitle, findAnchor, readNoteTitle, RELATED_NOTES_PAGE_SIZE, splitIntoParagraphs } from '@/supabase/functions/_shared/relevance';
 import { getAiMode, useAiMode } from '@/lib/ai-mode';
 import { setSampleMode, useSampleMode, workspaceScope } from '@/lib/sample-mode';
+import { askFirstThought, firstThoughtDone, firstThoughtDue, takeStartChoice } from '@/lib/onboarding-start';
+import { SAMPLE_THOUGHTS, STARTER_VAULTS, StarterVault, starterVaultById } from '@/lib/starter-vaults';
+import FirstThought from '@/components/FirstThought';
+import StarterVaultPicker from '@/components/StarterVaultPicker';
 import { setAnalyticsSample, track, trackOnce } from '@/lib/analytics';
 import { isSampleGuide, loadSampleVault, SampleVault } from '@/lib/sample-vault';
 import ShareUpdates from '@/components/ShareUpdates';
-import { listVaults, removeVault, setVaultInRetrieval, Vault } from '@/lib/vaults-api';
+import { addStarterVault, listVaults, removeVault, setVaultInRetrieval, Vault } from '@/lib/vaults-api';
 import { FeedbackButton } from '@/components/FeedbackButton';
 import { recordNoteWhyEngagement } from '@/lib/note-why-engagement';
 import { SubscriptionRequiredError, useBillingAccess } from '@/lib/billing';
@@ -54,6 +58,8 @@ type SpeechRecognitionLike = {
 
 const ORPHANS_MUSE = 'Orphans';
 const ORPHANS_DESCRIPTION = 'Notes waiting to be placed in a Topic.';
+/** Where the first note goes, as a note is only searched once it has a Topic. */
+const FIRST_TOPIC = { title: 'On my mind', description: 'Think through what I am dealing with right now.' };
 const ORPHANS_MIGRATION_VERSION = 'v1';
 /** How long after Done a new note's search starts, so pressing Done and leaving costs nothing. */
 const NEW_NOTE_SEARCH_DELAY_MS = 1000;
@@ -740,7 +746,7 @@ export default function OcredaHome() {
   };
   const deleteVault = async (vault: Vault) => {
     const count = vault.notes.length;
-    if (!window.confirm(`Remove ${vault.name}’s vault? Its ${count} ${count === 1 ? 'note leaves' : 'notes leave'} your Ocreda. You can add them again from ${vault.name}’s link.`)) return;
+    if (!window.confirm(`Remove ${vault.name}’s vault? Its ${count} ${count === 1 ? 'note leaves' : 'notes leave'} your Ocreda.${vault.starter ? ' You can add them again from the home page.' : ` You can add them again from ${vault.name}’s link.`}`)) return;
     setSaving(true);
     try {
       await removeVault(vault.id);
@@ -781,6 +787,48 @@ export default function OcredaHome() {
     const draft: Note = { id: createDraftId(), user_id: userId ?? '', raw_text: '', summary: null, target_date: null, time_of_day: null, category: muse, category_updated_at: null, created_at: new Date().toISOString(), is_sample: sampleMode };
     setNewNote({ key: draft.id, draft, createdId: null, dictate });
   };
+  const startWithSamples = () => {
+    if (!userId) return;
+    askFirstThought(userId, true);
+    setSampleMode(userId, true);
+  };
+  // The ready-made vault being added, which fills the screen until it is there.
+  const [addingVault, setAddingVault] = useState<StarterVault | null>(null);
+  const startWithVault = async (vault: StarterVault) => {
+    if (!userId || addingVault) return;
+    setAddingVault(vault); setError(''); setImportError('');
+    try {
+      await addStarterVault(vault);
+      track('starter_vault_added', { vault: vault.slug });
+      setVaults(await listVaults());
+      askFirstThought(userId, false, vault.id);
+      setFirstThought({ vaultId: vault.id });
+    } catch (err) {
+      const message = safeErrorMessage(err, `${vault.name}’s notes could not be added. Please try again.`);
+      if (isEmpty) setImportError(message); else setError(message);
+    } finally { setAddingVault(null); }
+  };
+  /** From the home of someone already using the app, so no tutorial follows. */
+  const addVaultFromHome = async (vault: StarterVault) => {
+    await addStarterVault(vault);
+    track('starter_vault_added', { vault: vault.slug, from: 'home' });
+    await refreshVaults();
+    setNotice(`${vault.name}’s notes were added. They’ll come up while you write.`);
+  };
+  // What they chose on the welcome page before signing in. An account that already has notes just opens.
+  useEffect(() => {
+    if (loading || !userId) return;
+    const start = takeStartChoice();
+    if (!start) return;
+    if (start.kind === 'vault') {
+      const vault = starterVaultById(start.vaultId);
+      if (vault && !sampleMode && !loadFailed) void startWithVault(vault);
+      return;
+    }
+    if (!isEmpty) return;
+    if (start.kind === 'import') setImportOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, userId]);
   const openExistingNote = (note: Note, autoSearch = true, fromNoteId: string | null = null) => {
     setError('');
     track(note.vault_id ? 'shared_note_opened' : 'note_opened');
@@ -814,6 +862,26 @@ export default function OcredaHome() {
       }
       return created;
     })();
+  };
+
+  // The end of onboarding: "What's on your mind?", asked once there are notes to search.
+  const [firstThought, setFirstThought] = useState<{ vaultId: string } | null>(null);
+  useEffect(() => { setFirstThought(loading || !userId ? null : firstThoughtDue(userId, sampleMode)); }, [loading, sampleMode, userId]);
+  const endFirstThought = () => {
+    if (userId) firstThoughtDone(userId, sampleMode);
+    setFirstThought(null);
+  };
+  const saveFirstThought = async (text: string) => {
+    try {
+      if (!muses.some((muse) => muse.title.toLowerCase() === FIRST_TOPIC.title.toLowerCase())) {
+        await saveDomain(requireUserId(), sampleMode, FIRST_TOPIC.title, FIRST_TOPIC.description);
+        setMuseMeta((current) => [...current, { ...FIRST_TOPIC, createdAt: new Date().toISOString() }]);
+      }
+      const draft: Note = { id: createDraftId(), user_id: userId ?? '', raw_text: text, summary: null, target_date: null, time_of_day: null, category: FIRST_TOPIC.title, category_updated_at: null, created_at: new Date().toISOString(), is_sample: sampleMode };
+      const created = await createWrittenNote(draft, text);
+      endFirstThought();
+      openExistingNote(created);
+    } catch (err) { throw new Error(safeErrorMessage(err, 'This could not be saved. Please try again.')); }
   };
 
   const updateReadingNote = async (noteId: string, rawText: string) => {
@@ -1040,6 +1108,7 @@ export default function OcredaHome() {
         for (const [category, noteIds] of Array.from(idsByDomain)) await assignNotesToDomain(owner, sampleMode, noteIds, category);
         setNotes((current) => [...categorized, ...current]);
         setImportProgress(null); setImportOpen(false); flashSaved();
+        if (isEmpty) { askFirstThought(owner, sampleMode); setFirstThought({ vaultId: '' }); }
       } catch (err) {
         // The notes are saved, so importing again would copy them twice. Show what was saved.
         setImportProgress(null); setImportOpen(false);
@@ -1050,6 +1119,27 @@ export default function OcredaHome() {
   };
 
   if (loading) return <div className="flex h-[100dvh] items-center justify-center overflow-hidden bg-white"><Loader2 className="h-7 w-7 animate-spin text-[#477bea]" /></div>;
+
+  if (addingVault) return (
+    <div role="status" className="light flex h-[100dvh] flex-col items-center justify-center gap-4 bg-white px-5 text-center">
+      <Loader2 className="h-7 w-7 animate-spin text-[#477bea]" aria-hidden />
+      <p className="text-base text-[#55555b]">Adding {addingVault.name}’s notes…</p>
+    </div>
+  );
+
+  if (firstThought && !hasInAppSurface && !loadFailed && (notes.length > 0 || hasSearchableShared)) {
+    const searched = notes.length ? notes : sharedNotes;
+    return (
+      <main className={`light flex h-[100dvh] w-full flex-col overflow-hidden bg-white text-[#141414] ${sampleMode ? 'pt-[var(--sample-banner-height)]' : ''}`}>
+        {sampleMode && <SampleBanner onExit={exitSampleMode} />}
+        <FirstThought
+          examples={sampleMode ? SAMPLE_THOUGHTS : starterVaultById(firstThought.vaultId)?.thoughts ?? []}
+          from={sampleMode ? 'the sample notes' : !notes.length && vaults.length === 1 ? `${vaults[0].name}’s notes` : 'your notes'}
+          titles={searched.map((note) => splitNote(note).title).filter(Boolean).slice(0, 3)}
+          onSubmit={saveFirstThought} onSkip={endFirstThought} />
+      </main>
+    );
+  }
 
   const activeProject = activeProjectId ? projects.find((project) => project.id === activeProjectId) ?? null : null;
   const activePage = activeProject && activePageId ? activeProject.pages.find((page) => page.id === activePageId) ?? null : null;
@@ -1077,11 +1167,11 @@ export default function OcredaHome() {
         {activeProject && activePage ? <ProjectPageWorkspace key={activePage.id} project={activeProject} page={activePage} notes={notes} muses={muses} projects={projects} saving={saving} onBack={() => setActivePageId(null)} onChange={(page) => updateProjectPage(activeProject.id, page)} onAddNote={() => openNewNote()} onOpenNote={openExistingNote} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onDelete={() => removeProjectPage(activeProject.id, activePage.id)} />
           : activeProject ? <ProjectPagesGrid project={activeProject} onBack={() => { setActiveProjectId(null); setActivePageId(null); }} onAddPage={() => createProjectPage(activeProject.id)} onOpenPage={(page) => setActivePageId(page.id)} onEdit={() => setProjectEditor({ project: activeProject, title: activeProject.title, description: activeProject.description })} onDelete={() => removeProject(activeProject.id)} />
           : loadFailed && notes.length === 0 ? <LoadFailed sample={sampleMode} onRetry={retryLoad} email={user?.email ?? ''} onOpenImport={() => setImportOpen(true)} />
-          : isEmpty ? <EmptyWorkspace displayName={displayName} userEmail={user?.email ?? ''} existingDomains={muses} onAddNote={() => openNewNote()} onImport={handleImport} onOpenImport={() => setImportOpen(true)} onTrySamples={user && !sampleMode ? () => setSampleMode(user.id, true) : undefined} importError={importError} progress={importProgress} />
+          : isEmpty ? <EmptyWorkspace onPickVault={(vault) => void startWithVault(vault)} displayName={displayName} userEmail={user?.email ?? ''} existingDomains={muses} onImport={handleImport} onOpenImport={() => setImportOpen(true)} onTrySamples={user && !sampleMode ? startWithSamples : undefined} importError={importError} progress={importProgress} />
           : activeVault ? <VaultDetail vault={activeVault} busy={saving} onClose={() => setActiveVaultId(null)} onOpenNote={(note) => { track('shared_note_opened', { from: 'vault' }); setActiveSharedNoteId(note.id); }} onToggleRetrieval={() => void toggleVaultRetrieval(activeVault)} onRemove={() => void deleteVault(activeVault)} />
           : activeMuse || showUnsorted ? <MuseDetail title={showUnsorted ? ORPHANS_MUSE : activeMuse ?? ''} notes={showUnsorted ? unsortedNotes : notesByMuse.get(activeMuse ?? '') ?? []} muses={muses} onMoveNotes={moveNotesToDomain} isUnsorted={showUnsorted} busy={saving} onClose={closeLibrary} onAddNote={() => openNewNote(showUnsorted ? ORPHANS_MUSE : activeMuse ?? ORPHANS_MUSE)} onOpenNote={openExistingNote} onEdit={() => { const meta = muses.find((item) => item.title === activeMuse); if (meta) setMuseEditor({ originalTitle: meta.title, title: meta.title, description: meta.description }); }} onDelete={() => { if (activeMuse) void removeMuse(activeMuse); }} onShare={sampleMode || showUnsorted ? undefined : () => void shareNotes(notesByMuse.get(activeMuse ?? '') ?? [])} onShareNotes={sampleMode ? undefined : shareNotes} />
           : view === 'muses' ? <MuseGrid muses={muses} projects={projects} notes={notes} notesByMuse={notesByMuse} busy={saving} onClose={closeLibrary} onAddNote={(muse) => openNewNote(muse ?? ORPHANS_MUSE)} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onEditMuse={(muse) => setMuseEditor({ originalTitle: muse.title, title: muse.title, description: muse.description })} onDeleteMuse={(title) => void removeMuse(title)} onOpenNote={openExistingNote} />
-          : <CortexHome vaults={vaults} onVaultsChanged={() => void refreshVaults()} onOpenVault={(vault) => { track('vault_opened', { notes: vault.notes.length }); setActiveVaultId(vault.id); }} onToggleVaultRetrieval={(vault) => void toggleVaultRetrieval(vault)} onRemoveVault={(vault) => void deleteVault(vault)} projects={projects} muses={muses} pinnedMuseTitles={pinnedMuseTitles} notes={notes} notesByMuse={notesByMuse} userEmail={user?.email ?? ''} busy={saving} onOpenMuse={openMuse} onTogglePin={togglePinnedMuse} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onSpeak={() => openNewNote(undefined, true)} onAddNote={() => openNewNote()} onOpenImport={() => setImportOpen(true)} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onOpenNote={openExistingNote} onMoveNotes={moveNotesToDomain} onShareNotes={sampleMode ? undefined : shareNotes} recentNotes={recentNotes} />}
+          : <CortexHome vaults={vaults} onAddStarterVault={sampleMode ? undefined : addVaultFromHome} onVaultsChanged={() => void refreshVaults()} onOpenVault={(vault) => { track('vault_opened', { notes: vault.notes.length }); setActiveVaultId(vault.id); }} onToggleVaultRetrieval={(vault) => void toggleVaultRetrieval(vault)} onRemoveVault={(vault) => void deleteVault(vault)} projects={projects} muses={muses} pinnedMuseTitles={pinnedMuseTitles} notes={notes} notesByMuse={notesByMuse} userEmail={user?.email ?? ''} busy={saving} onOpenMuse={openMuse} onTogglePin={togglePinnedMuse} onAddMuse={() => setMuseEditor({ originalTitle: null, title: '', description: '' })} onSpeak={() => openNewNote(undefined, true)} onAddNote={() => openNewNote()} onOpenImport={() => setImportOpen(true)} onOpenPage={(project, page) => { setActiveProjectId(project.id); setActivePageId(page.id); }} onOpenNote={openExistingNote} onMoveNotes={moveNotesToDomain} onShareNotes={sampleMode ? undefined : shareNotes} recentNotes={recentNotes} />}
         {/* Above the sheets and the open note (z-50), so a warning is seen where it happened (Dec 16). */}
         {notice && !error && <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-lg bg-[#202020] px-4 py-3 text-sm text-white shadow-xl">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Dismiss" className="ml-4"><X className="inline h-4 w-4" /></button></div>}
         {error && !museEditor && !projectEditor && <div role="alert" className="fixed bottom-5 left-1/2 z-[60] max-w-[90vw] -translate-x-1/2 rounded-lg bg-[#202020] px-4 py-3 text-sm text-white shadow-xl">{error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="ml-4"><X className="inline h-4 w-4" /></button></div>}
@@ -1179,24 +1269,37 @@ function LoadFailed({ sample, onRetry, email, onOpenImport }: { sample: boolean;
   );
 }
 
-function EmptyWorkspace({ displayName, userEmail, existingDomains, onAddNote, onImport, onOpenImport, onTrySamples, importError, progress }: {
-  displayName: string; userEmail: string; onAddNote: () => void;
+function EmptyWorkspace({ displayName, userEmail, existingDomains, onImport, onOpenImport, onTrySamples, onPickVault, importError, progress }: {
+  displayName: string; userEmail: string;
   /** Absent while already exploring the samples. */
   onTrySamples?: () => void;
+  onPickVault: (vault: StarterVault) => void;
   existingDomains: ImportDomainDraft[];
   onImport: (drafts: ImportNoteDraft[], domains: ImportDomainDraft[]) => Promise<void>; onOpenImport: () => void; importError: string;
   progress: { completed: number; total: number } | null;
 }) {
   return (
-    <div className={`relative flex h-full min-h-0 flex-col overflow-y-auto bg-white px-5 sm:px-10 ${onTrySamples ? '' : 'md:overflow-hidden'}`}>
+    <div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-white px-5 sm:px-10">
       <div className="flex h-[72px] shrink-0 items-start justify-end pt-5 sm:h-[82px] sm:pt-7"><BetaAndAvatar email={userEmail} onOpenImport={onOpenImport} /></div>
-      <div className="flex flex-none flex-col items-center justify-start py-5 sm:py-7 md:min-h-0 md:flex-1 md:justify-center">
-      <div className="mx-auto w-full max-w-[920px]">
+      <div className="flex flex-1 flex-col items-center py-5 sm:py-7">
+      <div className="m-auto w-full max-w-[920px]">
         <div className="text-center">
           <h1 data-clarity-mask="True" className="flex items-center justify-center gap-3 text-[28px] font-medium tracking-[-0.02em] sm:text-[36px]"><OcredaMark className="h-9 w-9 sm:h-10 sm:w-10" /> Welcome to Ocreda, {displayName || 'you'}</h1>
           <p className="mt-2 text-base text-[#777] sm:text-lg">Let your knowledge proactively come to you without asking</p>
         </div>
-        {onTrySamples && <>
+        {onTrySamples && STARTER_VAULTS.length > 0 && <>
+          <h2 className="mt-[clamp(28px,4vh,48px)] text-center text-[17px] font-semibold text-[#1b3f88]">Start with a vault of famous people’s notes</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {STARTER_VAULTS.map((vault) => (
+              <button key={vault.id} type="button" onClick={() => onPickVault(vault)} className="text-left rounded-[14px] border border-[#a8c4ff] bg-[#edf3ff] px-5 py-4 hover:border-[#477bea] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]">
+                <span className="block text-[15px] font-semibold text-[#1b3f88]">{vault.name}</span>
+                <span className="mt-0.5 block text-sm text-[#555]">{vault.description}</span>
+              </button>
+            ))}
+          </div>
+          <h2 className="mt-8 text-center text-sm font-normal text-[#767680]">Or import your notes</h2>
+        </>}
+        {onTrySamples && !STARTER_VAULTS.length && <>
           <div className="mt-[clamp(28px,4vh,48px)] flex flex-col items-center gap-4 rounded-[20px] border border-[#a8c4ff] bg-[#edf3ff] px-6 py-5 text-center sm:flex-row sm:text-left">
             <div className="min-w-0 flex-1">
               <h2 className="text-[17px] font-semibold text-[#1b3f88]">See it work before you add anything</h2>
@@ -1206,13 +1309,8 @@ function EmptyWorkspace({ displayName, userEmail, existingDomains, onAddNote, on
           </div>
           <h2 className="mt-8 text-center text-sm font-normal text-[#8d8d92]">Or start with my own notes</h2>
         </>}
-        <div className={`${onTrySamples ? 'mt-4' : 'mt-[clamp(32px,5vh,64px)]'} grid items-start gap-4 md:grid-cols-2`}>
+        <div className={`${onTrySamples ? 'mt-4' : 'mt-[clamp(32px,5vh,64px)]'} flex justify-center`}>
           <NoteImporter onImport={onImport} importError={importError} existingDomains={existingDomains} />
-          <div className="flex min-h-[338px] flex-col items-center rounded-[20px] bg-[#f6f6f8] px-8 py-8 text-center">
-            <h2 className="text-[17px] font-semibold">Add one note to start.</h2>
-            <p className="mt-2 max-w-[330px] text-base leading-relaxed text-[#777]">This way there is a cold start, but you will<br className="hidden sm:block" /> start cleanly.</p>
-            <button type="button" onClick={onAddNote} aria-label="Add one note" className="mt-20 flex h-9 w-[145px] items-center justify-center rounded-md bg-[#477bea] text-white hover:bg-[#3d6ed7]"><Plus className="h-5 w-5" /></button>
-          </div>
         </div>
         {progress && <div className="mt-6" aria-live="polite"><div className="h-1.5 overflow-hidden rounded-full bg-[#eee]"><div className="h-full bg-[#477bea] transition-all" style={{ width: `${Math.round((progress.completed / progress.total) * 100)}%` }} /></div><p className="mt-2 text-center text-sm text-[#777]">Uploading and organizing {progress.completed} of {progress.total} notes</p></div>}
       </div>
@@ -1369,8 +1467,11 @@ function HomeBarSheet({ kind, recentNotes = [], muses, notes, notesByMuse, pinne
   );
 }
 
-function CortexHome({ vaults, onVaultsChanged, onOpenVault, onToggleVaultRetrieval, onRemoveVault, projects, muses, pinnedMuseTitles, notes, notesByMuse, userEmail, busy, onOpenMuse, onTogglePin, onAddMuse, onAddNote, onSpeak, onOpenImport, onOpenPage, onOpenNote, onMoveNotes, onShareNotes, recentNotes }: {
-  vaults: Vault[]; /** Notes someone shared were added. */ onVaultsChanged: () => void; onOpenVault: (vault: Vault) => void; onToggleVaultRetrieval: (vault: Vault) => void; onRemoveVault: (vault: Vault) => void;
+function CortexHome({ vaults, onAddStarterVault, onVaultsChanged, onOpenVault, onToggleVaultRetrieval, onRemoveVault, projects, muses, pinnedMuseTitles, notes, notesByMuse, userEmail, busy, onOpenMuse, onTogglePin, onAddMuse, onAddNote, onSpeak, onOpenImport, onOpenPage, onOpenNote, onMoveNotes, onShareNotes, recentNotes }: {
+  vaults: Vault[];
+  /** Adds a ready-made vault. Left out while exploring the samples. */
+  onAddStarterVault?: (vault: StarterVault) => Promise<void>;
+  /** Notes someone shared were added. */ onVaultsChanged: () => void; onOpenVault: (vault: Vault) => void; onToggleVaultRetrieval: (vault: Vault) => void; onRemoveVault: (vault: Vault) => void;
   projects: CortexProject[]; muses: MuseMeta[]; pinnedMuseTitles: string[]; notes: Note[]; notesByMuse: Map<string, Note[]>; userEmail: string; busy: boolean;
   onOpenMuse: (title: string) => void; onTogglePin: (title: string) => void; onAddMuse: () => void; onAddNote: () => void;
   /** A new note that starts listening. */
@@ -1383,6 +1484,8 @@ function CortexHome({ vaults, onVaultsChanged, onOpenVault, onToggleVaultRetriev
   recentNotes: Note[];
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [vaultPickerOpen, setVaultPickerOpen] = useState(false);
+  const starterVaultsLeft = onAddStarterVault ? STARTER_VAULTS.filter((starter) => !vaults.some((vault) => vault.starterId === starter.id)) : [];
   const [barSheet, setBarSheet] = useState<'domains' | 'notes' | 'recent' | null>(null);
   // The bar does not count Orphans notes: a count reads like a task list (Dec 1 feedback, item 4).
   const domainCount = muses.filter((muse) => muse.title.toLowerCase() !== ORPHANS_MUSE.toLowerCase()).length;
@@ -1437,12 +1540,13 @@ function CortexHome({ vaults, onVaultsChanged, onOpenVault, onToggleVaultRetriev
             </div> : <p className="text-sm text-[#8d8d92]">Pin Topics from <button type="button" onClick={() => setBarSheet('domains')} className="text-[#477bea] hover:text-[#315fc5]">All topics</button> to keep them here.</p>}
           </section>
 
-          {vaults.length > 0 && <section aria-labelledby="home-shared" className="mt-12">
+          {(vaults.length > 0 || starterVaultsLeft.length > 0) && <section aria-labelledby="home-shared" className="mt-12">
             <h2 id="home-shared" className="text-xs font-semibold uppercase tracking-[0.04em] text-[#55555b]">Shared with me</h2>
-            <p className="mb-3 mt-1 text-xs text-[#8d8d92]">Notes other people shared, one vault each. Ocreda brings them up while you write; they stay as they wrote them.</p>
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <p className="mb-3 mt-1 text-xs text-[#8d8d92]">Vaults of famous people’s notes, and notes other people shared with you, one vault each. Ocreda brings them up while you write; they stay as they wrote them.</p>
+            {vaults.length > 0 && <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               {vaults.map((vault) => <VaultHomeCard key={vault.id} vault={vault} onOpen={() => onOpenVault(vault)} onToggleRetrieval={() => onToggleVaultRetrieval(vault)} onRemove={() => onRemoveVault(vault)} />)}
-            </div>
+            </div>}
+            {starterVaultsLeft.length > 0 && <button type="button" onClick={() => setVaultPickerOpen(true)} className={`${vaults.length > 0 ? 'mt-4' : ''} flex h-10 items-center gap-2 rounded-full border border-[#dcdce0] bg-white px-4 text-sm font-medium text-[#333] hover:border-[#adc3ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]`}><Plus className="h-4 w-4" aria-hidden /> Add a vault of famous people’s notes</button>}
           </section>}
         </div>
       </main>
@@ -1453,6 +1557,8 @@ function CortexHome({ vaults, onVaultsChanged, onOpenVault, onToggleVaultRetriev
       </button>
 
       {barSheet && <HomeBarSheet kind={barSheet} recentNotes={recentNotes} muses={muses} notes={notes} notesByMuse={notesByMuse} busy={busy} onClose={() => setBarSheet(null)} onOpenMuse={(title) => { setBarSheet(null); onOpenMuse(title); }} onOpenNote={(note) => { setBarSheet(null); onOpenNote(note); }} pinnedMuseTitles={pinnedMuseTitles} onTogglePin={onTogglePin} onShowAllNotes={() => setBarSheet('notes')} onAddMuse={() => { setBarSheet(null); onAddMuse(); }} onMoveNotes={onMoveNotes} onShareNotes={onShareNotes} />}
+
+      {vaultPickerOpen && onAddStarterVault && <StarterVaultPicker vaults={starterVaultsLeft} onAdd={onAddStarterVault} onClose={() => setVaultPickerOpen(false)} />}
 
       {searchOpen && <KnowledgeSearchOverlay request={{ query: '' }} notes={notes} sharedNotes={vaults.flatMap((vault) => vault.notes)} muses={muses} projects={projects} hideProjectColumn onClose={() => setSearchOpen(false)} onOpenPage={(project, page) => { setSearchOpen(false); onOpenPage(project, page); }} onOpenNote={(note) => { setSearchOpen(false); onOpenNote(note); }} />}
     </div>
@@ -1656,7 +1762,7 @@ function AddLibraryCard({ layout, onClick }: { layout: LibraryLayout; onClick: (
 function LibraryNoteCard({ note, query, layout, onClick }: { note: Note; query: string; layout: LibraryLayout | 'search'; onClick: () => void }) {
   const content = splitNote(note);
   const isLarge = layout === 'large';
-  return <button data-clarity-mask="True" type="button" onClick={onClick} title={content.title || undefined} className={`flex flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${isLarge ? 'h-[440px] p-8' : 'h-[360px] p-7'}`}>{content.hasTitle && <strong className={`line-clamp-2 shrink-0 leading-snug text-[#151515] ${isLarge ? 'text-lg' : 'text-base'}`}><HighlightedText text={defaultNoteTitle(content.title)} query={query} /></strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className={`whitespace-pre-wrap text-[15px] leading-[1.55] text-[#777] ${isLarge ? 'line-clamp-[11]' : 'line-clamp-[8]'}`}><HighlightedText text={content.body ? previewNoteText(content.body) : notePreview(note)} query={query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{note.shared_by ? `Shared by ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span><span className="shrink-0">{formatDate(note.created_at)}</span></span><span className="sr-only">{isLarge ? 'large card' : layout} layout</span></button>;
+  return <button data-clarity-mask="True" type="button" onClick={onClick} title={content.title || undefined} className={`flex flex-col overflow-hidden rounded-lg border border-[#e3e3e5] bg-white text-left shadow-[0_2px_8px_rgba(0,0,0,0.1)] transition hover:-translate-y-0.5 hover:border-[#7ca2ff] hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea] ${isLarge ? 'h-[440px] p-8' : 'h-[360px] p-7'}`}>{content.hasTitle && <strong className={`line-clamp-2 shrink-0 leading-snug text-[#151515] ${isLarge ? 'text-lg' : 'text-base'}`}><HighlightedText text={defaultNoteTitle(content.title)} query={query} /></strong>}<span className="mt-4 block min-h-0 flex-1 overflow-hidden"><span className={`whitespace-pre-wrap text-[15px] leading-[1.55] text-[#777] ${isLarge ? 'line-clamp-[11]' : 'line-clamp-[8]'}`}><HighlightedText text={content.body ? previewNoteText(content.body) : notePreview(note)} query={query} /></span></span><span className="mt-4 flex shrink-0 items-center justify-between gap-3 text-xs text-[#aaa]"><span className="min-w-0 truncate">{note.shared_by ? `From ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span><span className="shrink-0">{formatDate(note.created_at)}</span></span><span className="sr-only">{isLarge ? 'large card' : layout} layout</span></button>;
 }
 
 function MuseSelector({ muses, notesByMuse, selected, busy, onClose, onSave, onCreate, onEdit, onDelete }: {
@@ -1801,13 +1907,13 @@ function VaultDetail({ vault, busy, onClose, onOpenNote, onToggleRetrieval, onRe
       </header>
       <section className="relative min-h-0 flex-1 overflow-y-auto rounded-[28px] bg-white px-5 pb-16 pt-8 shadow-[0_14px_40px_rgba(0,0,0,0.12)] sm:px-10 lg:px-16">
         <div className="mx-auto flex max-w-[1510px] flex-wrap items-center justify-between gap-4">
-          <p data-clarity-mask="True" className="text-sm text-[#777]">Shared by {vault.name} · updated {fullNoteDate(vault.acceptedAt)} · {vault.notes.length} {vault.notes.length === 1 ? 'entry' : 'entries'}</p>
+          <p data-clarity-mask="True" className="text-sm text-[#777]">{vault.starter ? 'Vault of famous people’s notes · added' : `Shared by ${vault.name} · updated`} {fullNoteDate(vault.acceptedAt)} · {vault.notes.length} {vault.notes.length === 1 ? 'entry' : 'entries'}</p>
           <div className="flex items-center gap-4 text-sm">
             <span className="flex items-center gap-2 text-[#555]">Use in my retrieval <RetrievalSwitch on={vault.useInRetrieval} disabled={busy} onChange={onToggleRetrieval} /></span>
             <button type="button" disabled={busy} onClick={onRemove} className="text-red-600 hover:underline disabled:opacity-50">Remove vault</button>
           </div>
         </div>
-        <p data-clarity-mask="True" className="mx-auto mt-2 max-w-[1510px] text-xs text-[#aaa]">These are {vault.name}’s words, read-only. {vault.useInRetrieval ? 'Your drafts search them for related notes and cards.' : 'Your drafts do not search them while this is off.'}</p>
+        <p data-clarity-mask="True" className="mx-auto mt-2 max-w-[1510px] text-xs text-[#aaa]">{vault.starter ? 'These notes are read-only.' : `These are ${vault.name}’s words, read-only.`} {vault.useInRetrieval ? 'Your drafts search them for related notes and cards.' : 'Your drafts do not search them while this is off.'}</p>
         <div className="mx-auto mt-10 grid max-w-[1510px] grid-cols-1 gap-8 sm:grid-cols-2 lg:gap-x-12 lg:gap-y-10 xl:grid-cols-3">
           {visibleNotes.map((note) => <LibraryNoteCard key={note.id} note={note} query={query} layout="grid" onClick={() => onOpenNote(note)} />)}
         </div>
@@ -1825,7 +1931,7 @@ function SharedNoteView({ note, vault, onClose }: { note: Note; vault: Vault | n
     <div className="fixed inset-0 z-[70] bg-black/25 p-3 backdrop-blur-[5px] sm:p-6" role="dialog" aria-modal="true" aria-label={`Shared note: ${content.title || 'Untitled note'}`} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="mx-auto flex h-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#d8d8d8] bg-white shadow-xl">
         <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#eee] px-5">
-          <p className="min-w-0 truncate text-xs text-[#888]">Shared by <span className="font-medium text-[#5c4a85]">{name}</span> · {fullNoteDate(note.created_at)}</p>
+          <p className="min-w-0 truncate text-xs text-[#888]">{vault?.starter ? 'From' : 'Shared by'} <span className="font-medium text-[#5c4a85]">{name}{vault?.starter && '’s vault'}</span>{!vault?.starter && ` · ${fullNoteDate(note.created_at)}`}</p>
           <button type="button" onClick={onClose} aria-label="Close shared note" className="flex h-9 w-9 items-center justify-center rounded-md text-[#666] hover:bg-[#f4f4f4]"><X className="h-5 w-5" /></button>
         </header>
         <article className="min-h-0 flex-1 overflow-y-auto px-7 py-10 sm:px-12">
@@ -2011,7 +2117,7 @@ function RelatedNotePanel({ note, relevance, focusText = '', onClose, onOpenFull
       <div className="min-w-0 text-xs text-[#999]">
         <span>{fullNoteDate(note.created_at)}</span>
         <span className="mx-2 text-[#ccc]" aria-hidden="true">·</span>
-        <span className="truncate">{note.shared_by ? `Shared by ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span>
+        <span className="truncate">{note.shared_by ? `From ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <button type="button" onClick={onOpenFull} className="rounded-md border border-[#dedede] bg-white px-3 py-1.5 text-xs text-[#477bea] shadow-sm hover:border-[#adc3ff] hover:bg-[#edf3ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477bea]">Open full note</button>
@@ -4622,7 +4728,7 @@ function DesignReadingView({ notes, index, focus, relevanceFor, onIndex, onClose
     </div>
     <div className="flex min-h-0 max-w-[644px] flex-1 flex-col gap-[26px] overflow-y-auto pr-3">
       <div className="flex flex-col gap-1.5">
-        <span className="flex min-h-[32px] items-center text-sm text-[#6B6B70]">{fullNoteDate(note.created_at)} · {note.shared_by ? `Shared by ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span>
+        <span className="flex min-h-[32px] items-center text-sm text-[#6B6B70]">{fullNoteDate(note.created_at)} · {note.shared_by ? `From ${note.shared_by}` : cleanCategory(note.category) || ORPHANS_MUSE}</span>
         <h2 data-clarity-mask="True" className="text-[30px] font-semibold leading-tight text-[#2B2B2E]">{content.title || 'Untitled note'}</h2>
       </div>
       {content.body && <div className="text-[19px] leading-[1.65] text-[#3A3A40]"><RetrievalMatchedBody text={content.body} matchedText={matched} label={focusInBody ? 'Quoted in your card' : 'Used for retrieval'} /></div>}

@@ -42,6 +42,7 @@ export type AnalyticsEvent =
   // Sharing: the receiver's side. Views of a link are counted apart, in
   // share_link_views, since most visitors are not signed in.
   | 'shared_notes_added'
+  | 'starter_vault_added'
   | 'vault_opened'
   | 'vault_search_toggled'
   | 'shared_note_opened'

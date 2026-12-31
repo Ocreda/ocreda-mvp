@@ -499,6 +499,15 @@ test('an anchor is found despite case, spacing and curly quotes', () => {
   assert.strictEqual(text.slice(span.start, span.end), 'The tester said she’d  pay $20/month');
 });
 
+test('an anchor is found when the text has bold or italics the quote leaves out', () => {
+  const text = "* First\nI'll name the one task and get up *for that*, not **for the whole day**.";
+  const span = findAnchor(text, 'name the one task and get up for that, not for the whole');
+  assert.ok(span);
+  assert.strictEqual(text.slice(span.start, span.end), 'name the one task and get up *for that*, not **for the whole');
+  assert.ok(findAnchor(text, 'get up *for that*, not'));
+  assert.strictEqual(findAnchor(text, '**********'), null);
+});
+
 test('an anchor wrapped in quotes or trailing an ellipsis still matches', () => {
   const text = 'I am struggling to find the first 10 users for the product.';
   const span = findAnchor(text, '"struggling to find the first 10 users..."');

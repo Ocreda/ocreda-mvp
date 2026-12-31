@@ -1,0 +1,9 @@
+# Capítulo 8: trabajar con tus creencias · Trading in the Zone
+
+La idea central: Saber las cinco verdades del mercado no basta. Tienen que volverse creencias que funcionen solas, sin esfuerzo. Douglas define el objetivo con tres términos. Una mente despreocupada, sin miedo ni euforia. Objetividad, que es percibir lo que el mercado ofrece sin que mis deseos o temores lo deformen. Y estar disponible, abierto a cualquier cosa que pase. Cuando opero desde la creencia de que cualquier cosa puede pasar, no hay nada que mi mente tenga que bloquear.
+
+El problema: Mis expectativas son el problema. Una expectativa es lo que creo que va a pasar, proyectado al futuro. Cuando el mercado la cumple, me siento bien. Cuando no, siento dolor. Para evitar ese dolor mi mente se defiende: niega, racionaliza, justifica, deja de ver la información que contradice lo que esperaba. Así me quedo en una operación perdedora viendo solo las señales a mi favor. No es falta de inteligencia. Es un mecanismo automático. Y mientras tenga creencias que chocan con las cinco verdades, va a seguir activándose.
+
+La solución: Operar con expectativas neutrales. Puedo esperar que mi ventaja funcione en una serie larga, y no esperar nada de esta operación. Hacerme cada vez las mismas preguntas: cuál es mi ventaja, cuánto arriesgo, dónde salgo si no funciona, dónde tomo ganancia. Notar en qué momentos lo que sé y lo que hago no coinciden, porque ahí hay una creencia en conflicto. Trabajarla con práctica repetida y no con fuerza de voluntad. Es educación, no una recomendación de operar.
+
+Douglas usa el ejemplo de una moneda al aire. Si apuesto a cara y sale cruz, no siento que me equivoqué ni me duele. Sabía que era azar y no esperaba acertar. La pérdida no me dice nada sobre mí. Con una operación debería pasar lo mismo, y no pasa, porque de la operación sí esperaba algo.

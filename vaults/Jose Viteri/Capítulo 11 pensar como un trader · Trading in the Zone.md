@@ -1,0 +1,9 @@
+# Capítulo 11: pensar como un trader · Trading in the Zone
+
+La idea central: Douglas cierra el libro con un método. Dice que el trader pasa por tres etapas. La mecánica, en la que sigue reglas fijas para construir confianza y disciplina. La subjetiva, en la que ya puede usar todo lo que sabe con más libertad. Y la intuitiva, que es operar desde la zona. No se puede saltar la primera. En ella se instala la creencia central: soy un ganador constante. Para sostenerla propone siete principios de consistencia.
+
+El problema: Quiero operar por intuición antes de haber construido la base. Cambio de método cada pocos días, según el último resultado. Nunca completo una serie suficiente para saber si algo funciona. Juzgo cada operación por separado. No me observo mientras opero, así que repito los mismos errores sin verlos. Y aunque diga que acepto las reglas, las rompo cuando estoy incómodo. Sin la etapa mecánica no hay autoconfianza, y sin autoconfianza todo lo demás se cae cuando llega una racha mala.
+
+La solución: Los siete principios que Douglas propone repetir y cumplir. Uno, identifico mis ventajas con objetividad. Dos, defino de antemano el riesgo de cada operación. Tres, acepto ese riesgo por completo, o suelto la operación. Cuatro, actúo sobre mis ventajas sin reservas ni dudas. Cinco, me pago a medida que el mercado pone dinero a mi alcance. Seis, vigilo todo el tiempo mi tendencia a cometer errores. Siete, entiendo que estos principios son necesarios y por eso no los rompo. Es educación, no una recomendación de operar. El trading conlleva riesgo y nada de esto promete resultados.
+
+El ejercicio final del libro es simple de explicar y difícil de hacer. Elegir un mercado y un conjunto fijo de reglas. Tomar las próximas veinte señales, todas, sin saltarse ninguna y sin cambiar nada, con un riesgo definido en cada una. No importa cuánto se gane. Importa haber hecho lo mismo veinte veces.

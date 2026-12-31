@@ -3,9 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import Link from 'next/link';
 import SiteFooter from '@/components/SiteFooter';
 import { ACCOUNT_DELETED_FLAG } from '@/lib/account';
 import { useAuth } from '@/lib/auth-context';
+import { hasPendingStart } from '@/lib/onboarding-start';
 import { readPendingShare } from '@/lib/sharing-api';
 import { Loader as Loader2 } from 'lucide-react';
 
@@ -42,6 +44,10 @@ export default function AuthPage() {
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accountDeleted, setAccountDeleted] = useState(false);
+  // The last step of the welcome page, rather than someone coming back.
+  const [startingOut, setStartingOut] = useState(false);
+
+  useEffect(() => { setStartingOut(hasPendingStart()); }, []);
 
   useEffect(() => {
     try {
@@ -102,8 +108,8 @@ export default function AuthPage() {
           <div className="w-12 h-12 flex items-center justify-center mb-4">
             <Image src="/ocreda-logo.png" alt="Ocreda" width={48} height={48} className="object-contain" />
           </div>
-          <h1 className="text-2xl font-bold text-foreground">Access Ocreda</h1>
-          <p className="text-sm text-muted-foreground mt-1">You don’t look for your notes, they come to you</p>
+          <h1 className="text-2xl font-bold text-foreground">{startingOut ? 'Last step: sign in' : 'Access Ocreda'}</h1>
+          <p className="text-sm text-muted-foreground mt-1">{startingOut ? 'Your choices are saved for when you’re in.' : 'You don’t look for your notes, they come to you'}</p>
         </div>
 
         {accountDeleted && (
@@ -153,6 +159,8 @@ export default function AuthPage() {
             Continue
           </button>
         </form>
+
+        {!startingOut && <p className="mt-5 text-center text-sm text-muted-foreground">New here? <Link href="/welcome" className="font-medium text-foreground underline underline-offset-2">See how Ocreda works</Link></p>}
 
         <p className="mt-5 text-center text-[13px] leading-relaxed text-muted-foreground">
           By continuing, you agree to the <a href="/terms" className="text-foreground underline underline-offset-2">Terms</a> and the <a href="/privacy" className="text-foreground underline underline-offset-2">Privacy Policy</a>.

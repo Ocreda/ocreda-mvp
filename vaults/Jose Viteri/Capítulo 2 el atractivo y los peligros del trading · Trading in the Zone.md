@@ -1,0 +1,9 @@
+# Capítulo 2: el atractivo y los peligros del trading · Trading in the Zone
+
+La idea central: Lo que atrae del trading es la libertad. En el mercado nadie me dice qué hacer, cuándo entrar, cuánto arriesgar ni cuándo salir. Puedo expresarme sin límites, y eso es algo que casi nunca tuvimos. Douglas dice que esa misma libertad es el peligro. El mercado no tiene estructura: no hay principio ni fin, no hay reglas que me protejan. La única estructura posible es la que yo mismo me ponga.
+
+El problema: Vine al mercado justamente para escapar de las reglas, así que me resisto a ponérmelas. Douglas explica de dónde viene eso. De niños nos negaron muchos impulsos con un no, y quedó en nosotros una resistencia a todo lo que suene a control. Entonces hago un plan y lo rompo. Tampoco quiero hacerme responsable: si opero sin reglas y pierdo, puedo culpar al mercado. Y hay un tercer problema, las recompensas al azar. Como a veces gano rompiendo el plan, mi mente queda enganchada a esa posibilidad, igual que en el juego. Por último, intento controlar al mercado, que es lo único que no puedo controlar.
+
+La solución: Aceptar que la libertad total del mercado exige que yo cree mis propios límites, y que respetarlos es lo que me deja libre de verdad. Escribir reglas simples: qué opero, cuándo entro, dónde salgo, cuánto arriesgo. Hacerme responsable de cada resultado sin culpar a nada externo. Reconocer cuando estoy operando por la emoción de un premio posible y no por mi plan. Soltar la idea de controlar al mercado y poner todo el control en mí. Es educación, no una recomendación de operar.
+
+Douglas cita un experimento con monos. Si a un mono se le premia siempre por una tarea y luego se le quita el premio, deja de hacerla pronto. Si se le premia al azar, a veces sí y a veces no, sigue intentándolo mucho después de que el premio desaparece. Así queda enganchado el trader que a veces gana rompiendo sus reglas.

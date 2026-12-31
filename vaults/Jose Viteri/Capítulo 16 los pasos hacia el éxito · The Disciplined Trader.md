@@ -1,0 +1,9 @@
+# Capítulo 16: los pasos hacia el éxito · The Disciplined Trader
+
+La idea central: Douglas cierra el libro con un proceso de siete pasos para convertirse en un trader disciplinado. Uno, mover el foco de ganar dinero a identificar lo que hace falta aprender. Dos, definir las pérdidas de antemano y ejecutarlas de inmediato. Tres, volverse experto en un solo comportamiento del mercado que se repite. Cuatro, ejecutar un sistema sin fallas, siguiendo sus reglas tal como son. Cinco, pensar en probabilidades. Seis, practicar la objetividad. Siete, vigilarse a uno mismo.
+
+El problema: El trader quiere hacer todo a la vez y empezar por el final. Quiere ganar antes de saber perder, operar varios mercados antes de entender uno, interpretar antes de poder seguir una regla. Douglas explica que cada paso sostiene al siguiente. Quien no corta una pérdida sin dudar no puede ser objetivo, porque está ocupado defendiéndose. Quien se dispersa en muchos patrones no llega a confiar en ninguno. Y quien mide su avance en dinero se desanima o se infla con cada resultado, cuando el dinero en esa etapa dice poco sobre lo que está aprendiendo.
+
+La solución: Recorrer los pasos en orden y sin saltos. Medir el avance por lo aprendido. Tratar la pérdida definida como un costo y cerrarla en el acto. Elegir un patrón y estudiarlo hasta conocerlo bien. Seguir las reglas completas para construir confianza en uno mismo. Cambiar la expectativa rígida por una evaluación abierta de lo probable. Y revisarse seguido, preguntándose si se está racionalizando o exigiéndole al mercado un resultado. Solo con dinero cuya pérdida se pueda soportar. Es educación, no una recomendación de operar.
+
+El capítulo presenta estos pasos como una secuencia de aprendizaje y no como un sistema para ganar. Lo que prometen es un trader que hace lo que dijo que iba a hacer.

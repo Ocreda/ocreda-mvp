@@ -1,7 +1,9 @@
 import { supabase } from './supabase';
 import { Note } from './types';
+import { isStarterVaultId, StarterVault } from './starter-vaults';
 import {
   IS_LOCAL_MODE,
+  localAddStarterVault,
   localReadVaults,
   localRemoveVault,
   localSetVaultInRetrieval,
@@ -14,12 +16,18 @@ import {
  * drafts search the vaults that are used in retrieval (all of them unless
  * switched off), but a shared note is never searched itself and never edited.
  * Each vault is shown as a single Domain for now.
+ *
+ * A starter vault (lib/starter-vaults.ts) is one too, with nobody behind it.
  */
 
 export type Vault = {
   id: string;
   /** The name of the person who shared, as of the last accepted link. */
   name: string;
+  /** A ready-made vault that ships with the app, rather than notes someone shared. */
+  starter: boolean;
+  /** Which ready-made vault it is. Null for notes someone shared. */
+  starterId: string | null;
   useInRetrieval: boolean;
   acceptedAt: string;
   /** Newest first. Each is marked with `vault_id` and `shared_by`. */
@@ -43,10 +51,10 @@ export async function listVaults(): Promise<Vault[]> {
     const notes = localVaultNotes();
     return localReadVaults()
       .sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt))
-      .map((vault) => ({ id: vault.id, name: vault.name, useInRetrieval: vault.useInRetrieval, acceptedAt: vault.acceptedAt, notes: notes.filter((note) => note.vault_id === vault.id) }));
+      .map((vault) => ({ id: vault.id, name: vault.name, starter: isStarterVaultId(vault.sharerKey), starterId: isStarterVaultId(vault.sharerKey) ? vault.sharerKey : null, useInRetrieval: vault.useInRetrieval, acceptedAt: vault.acceptedAt, notes: notes.filter((note) => note.vault_id === vault.id) }));
   }
   const { data: rows, error } = await supabase.from('vaults')
-    .select('id,name,use_in_retrieval,accepted_at')
+    .select('id,sharer_id,name,use_in_retrieval,accepted_at')
     .order('accepted_at', { ascending: false });
   if (error) {
     if (isMissingVaults(error)) return [];
@@ -69,9 +77,17 @@ export async function listVaults(): Promise<Vault[]> {
     if (!data || data.length < PAGE_SIZE) break;
   }
   return rows.map((row) => ({
-    id: row.id, name: row.name, useInRetrieval: row.use_in_retrieval !== false, acceptedAt: row.accepted_at,
+    id: row.id, name: row.name, starter: isStarterVaultId(row.sharer_id), starterId: isStarterVaultId(row.sharer_id) ? row.sharer_id : null, useInRetrieval: row.use_in_retrieval !== false, acceptedAt: row.accepted_at,
     notes: notes.filter((note) => note.vault_id === row.id),
   }));
+}
+
+/** Adds a ready-made vault to the person's own. Adding one they already have changes nothing. */
+export async function addStarterVault(vault: StarterVault): Promise<void> {
+  const notes = (await import(`./starter-vault-notes/${vault.slug}.json`)).default as string[];
+  if (IS_LOCAL_MODE) { localAddStarterVault(vault.id, vault.name, notes); return; }  // DEV-LOCAL-MODE
+  const { error } = await supabase.rpc('add_starter_vault', { starter_id: vault.id, vault_name: vault.name, starter_notes: notes });
+  if (error) throw error;
 }
 
 /** Whether your drafts search this vault. */

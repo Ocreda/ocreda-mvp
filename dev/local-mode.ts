@@ -130,6 +130,16 @@ export function localRemoveVault(vaultId: string): void {
   writeAll(readAll().filter((note) => note.vault_id !== vaultId));
 }
 
+/** As add_starter_vault does on the server. The notes keep their order, newest first. */
+export function localAddStarterVault(starterId: string, name: string, texts: string[]): void {
+  const vaults = localReadVaults();
+  if (vaults.some((vault) => vault.sharerKey === starterId)) return;
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  writeAll([...texts.map((text, index) => ({ ...newNote(text, null, false), vault_id: id, created_at: new Date(now - index).toISOString() })), ...readAll()]);
+  writeVaults([...vaults, { id, sharerKey: starterId, name, useInRetrieval: true, linkId: null, linkCreatedAt: null, acceptedAt: new Date(now).toISOString() }]);
+}
+
 /** What a shared note would be to the person: null when they have it. */
 export function localShareChange(vault: LocalVault, linkId: string, shared: LocalSharedNote): 'new' | 'updated' | null {
   const sources = (vault.sources ?? []).filter((source) => source.linkId === linkId);

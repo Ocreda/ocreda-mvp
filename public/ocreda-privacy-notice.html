@@ -93,17 +93,18 @@ footer.doc p{margin:0 0 .5rem}
     <p class="entity">Ocreda, Inc., a Delaware corporation</p>
     <p class="meta">
       <span class="pill beta">Beta &mdash; pre-release software</span>
-      <span class="pill">Effective January 8, 2027</span>
+      <span class="pill">Effective December 9, 2026</span>
       <span class="pill">Version Beta 2.1</span>
     </p>
   </header>
 
   <section class="summary-box" aria-label="The short version">
     <h2>The short version</h2>
-    <p>Ocreda stores the notes you write and reads them automatically so it can show you older notes while you write. To do that, it sends your note text to two US companies: Supabase, which hosts the database, and Anthropic, which runs the Claude AI model that identifies connections. No human at Ocreda reads your notes as a matter of course.</p>
-<p>We do not sell your notes. We do not use them to train AI models. We do not have advertising or data partners.</p>
-<p>We record how you use the app (which features, when, and for how long) to see what is useful and improve it. We also use Microsoft Clarity, which records sessions with everything you write hidden: it sees clicks, scrolling, layout and the app&rsquo;s own buttons and labels, never your notes, your name, or your email.</p>
-<p>The beta is open to adults almost everywhere, but not in Europe or the UK. Everything is stored in the United States wherever you are.</p>
+    <p>Ocreda stores the notes you write and reads them automatically so it can show you older notes while you write. To do that, it sends your note text to two US companies: Supabase, which hosts the database, and OpenRouter, which passes it to AI model providers, such as but not limited to OpenAI and DeepSeek, to identify connections. No human at Ocreda reads your notes as a matter of course.</p>
+<p>We do not sell your notes. Other people see only the notes you choose to share. We do not use them to train AI models. We do not have advertising or data partners.</p>
+<p>We record how you use the app (which features, when, and for how long) to see what is useful and improve it. We also use Microsoft Clarity, which records sessions with everything you write hidden: it sees clicks, scrolling, layout and the app’s own buttons and labels, never your notes, your name, or your email.</p>
+<p>The first 30 days are free and need no card. If you subscribe after that, Stripe handles the payment and we never see your card number. We keep invoices longer than notes, because tax law says we must.</p>
+<p>The beta is open to adults almost everywhere, but not in Europe or the UK. Your data is stored in the United States wherever you are.</p>
 <p>This is unreleased software. Keep your own copies of anything you care about.</p>
 <p>You can delete everything at any time by writing to hello@ocreda.com.</p>
 <p>The sections below give the full detail. Nothing in this summary overrides them.</p>
@@ -143,19 +144,22 @@ United States</p>
 <li>Your email address</li>
 <li>Your password, stored only as a salted cryptographic hash; we never see the password itself</li>
 <li>The content of every note you write or upload, including whatever you choose to put in it</li>
+<li><strong>If you subscribe:</strong> your billing name, billing email, and billing address, which you enter with Stripe at checkout</li>
 </ul>
 <p><strong>Information generated as you use the Service</strong></p>
 <ul>
 <li>Embeddings, which are numerical representations derived from your note text and used to find similar material</li>
 <li>Which notes the Service surfaced to you, and whether you opened, dismissed, or ignored each one</li>
+<li>The date you created your Account, which we use to work out when your 30-day free trial ends</li>
 <li>Timestamps for notes, edits, and sessions</li>
+<li><strong>If you subscribe:</strong> your billing records — the brand and last four digits of your card, your subscription status and renewal dates, invoices, and your payment history, including whether each payment succeeded or failed</li>
 <li>Usage events, linked to your Account: which features you use (for example, writing or opening a note, running a search, accepting or dismissing a suggestion, sharing), when, and how long you are actively using the app. These never include the text of your notes.</li>
-<li>Session recordings made by Microsoft Clarity: clicks, taps, scrolling, mouse movement, the layout of the pages you visit, and device, browser and approximate location details. Everything you write or that identifies you is masked before it is recorded, so recordings do not contain your notes, note titles, topic names, suggestions drawn from your notes, chat, searches, your name, your email address, or your picture. The app&rsquo;s own interface text, such as buttons, menus and headings, is recorded. See Section 12.</li>
+<li>Session recordings made by Microsoft Clarity: clicks, taps, scrolling, mouse movement, the layout of the pages you visit, and device, browser and approximate location details. Everything you write or that identifies you is masked before it is recorded, so recordings do not contain your notes, note titles, topic names, suggestions drawn from your notes, chat, searches, your name, your email address, or your picture. The app’s own interface text, such as buttons, menus and headings, is recorded. See Section 12.</li>
 <li>Basic technical logs: IP address, browser type, and error records, kept for security and debugging</li>
 </ul>
 <p><strong>What we do not collect</strong></p>
 <ul>
-<li>Full payment card or bank account numbers. Stripe processes payments and we never see or store your card number. We do see your billing country, the last four digits, and whether a payment succeeded.</li>
+<li><strong>Full payment card or bank account numbers.</strong> You enter these directly with Stripe, which processes payments for us. We never see or store your full card number. We receive only the limited billing records listed above: the card brand, the last four digits, your billing details, and whether each payment succeeded.</li>
 <li>Government identifiers, biometrics, or precise location.</li>
 <li>Data from advertising networks, data brokers, or third-party trackers. We do not buy or receive personal data about you from anyone.</li>
 </ul>
@@ -189,32 +193,32 @@ United States</p>
 <td>United States</td>
 </tr>
 <tr class="even">
-<td><strong>Anthropic, PBC</strong></td>
-<td>Excerpts of your notes and the text you are currently writing</td>
-<td>Runs the Claude API that identifies and explains connections between notes</td>
-<td>United States</td>
+<td><strong>OpenRouter, Inc.</strong></td>
+<td>Your note text and the text you are currently writing</td>
+<td>Passes them to AI model providers, such as but not limited to OpenAI and DeepSeek, which create embeddings and identify and explain connections between notes</td>
+<td>United States; model providers may be in other countries</td>
 </tr>
 <tr class="odd">
 <td><strong>Stripe, Inc.</strong></td>
-<td>Your name, email, billing address, and payment details, which you enter directly with Stripe</td>
-<td>Processes subscription payments</td>
+<td>Your billing name, email, billing address, and full card details, which you enter directly with Stripe</td>
+<td>Processes subscription payments, handles renewals and cancellations through the Customer Portal, and screens payments for fraud. Stripe also handles this data as its own controller under the <a href="https://stripe.com/privacy">Stripe Privacy Policy</a>.</td>
 <td>United States</td>
 </tr>
 <tr class="even">
 <td><strong>Microsoft Corporation</strong></td>
-<td>Session recordings with everything you write masked: clicks, scrolling, mouse movement, page layout, the app&rsquo;s own interface text, and device and browser details. Not your notes, name, or email.</td>
+<td>Session recordings with everything you write masked: clicks, scrolling, mouse movement, page layout, the app’s own buttons and labels, and device and browser details. Not your notes, name, or email.</td>
 <td>Runs Microsoft Clarity, which shows us how the app is used so we can find what is confusing or broken. Microsoft also handles this data as described in the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</td>
 <td>United States</td>
 </tr>
 </tbody>
 </table>
-<p>This list is complete as of the Effective Date. If we add or change a subprocessor we will update this notice and email you before the change takes effect.</p>
+<p>This list is complete as of the Effective Date. If we add or change a subprocessor we will update this notice when the change takes effect and tell you by email or in the Service. We may change which AI models and model providers we use through OpenRouter at any time, without notice.</p>
 <p><strong>No human at Ocreda reads your notes in the ordinary course.</strong> We may access specific content only if you ask us to while resolving a support issue, or if access is strictly necessary to investigate a security incident or comply with a legal obligation. We keep an internal log of any such access.</p>
 <p><strong>Automated processing is still processing.</strong> We want to be clear that “no human reads it” is not the same as “we do not process it.” We process the full text of everything you write. That is how the product works.</p>
 </div>
 </details><details class="sec" id="s5" open>
   <summary><span class="num" aria-hidden="true">5</span><span class="stitle">Where Your Data Is and International Transfers</span><span class="chev" aria-hidden="true">+</span></summary>
-  <div class="body"><p>All data is stored and processed in the <strong>United States</strong>. All of our subprocessors are United States companies operating United States infrastructure for this purpose.</p>
+  <div class="body"><p>Your data is stored in the <strong>United States</strong>, and the subprocessors listed in Section 4 are United States companies. The AI model providers that OpenRouter passes your text to may process it in other countries.</p>
 <p><strong>This is true wherever you live.</strong> If you are in Canada, Latin America, Asia, Africa, Australia, or anywhere else we serve, your notes are transferred to and stored in the United States. United States law, including lawful government requests, applies to data held there. If that is not acceptable to you, do not use the Service.</p>
 <p>We do not offer the Service in the European Economic Area, the United Kingdom, or Switzerland, because we have not put the transfer safeguards those jurisdictions require in place. Section 5.2 of the Terms of Service says the same.</p>
 </div>
@@ -253,6 +257,18 @@ United States</p>
 <td style="text-align: left;">Usage events linked to your Account (which features are used, how often, and for how long), session recordings with everything you write masked, and any feedback you volunteer</td>
 </tr>
 <tr class="even">
+<td style="text-align: left;">Billing and subscriptions</td>
+<td style="text-align: left;">Starting and ending your free trial, taking subscription payments, issuing invoices, handling renewals, cancellations, refunds and payment disputes</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Fraud prevention</td>
+<td style="text-align: left;">Screening payments for fraud and abuse, through Stripe</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Tax and accounting</td>
+<td style="text-align: left;">Calculating and remitting taxes, and keeping the financial records the law requires us to keep</td>
+</tr>
+<tr class="odd">
 <td style="text-align: left;">Legal compliance</td>
 <td style="text-align: left;">Responding to lawful requests and meeting record obligations</td>
 </tr>
@@ -264,8 +280,8 @@ United States</p>
   <summary><span class="num" aria-hidden="true">7</span><span class="stitle">What We Will Never Do</span><span class="chev" aria-hidden="true">+</span></summary>
   <div class="body"><p><strong>We will never sell your personal data.</strong> Not for money, not for other valuable consideration, and not under any definition used in United States state privacy law.</p>
 <p><strong>We will never share or license your notes to a commercial partner.</strong> We have no such partners. If that were ever to change, we would ask for your affirmative opt-in consent first. We would not do it through a policy update.</p>
-<p><strong>We will never use your notes to train AI models.</strong> Not our own, and not anyone else’s. Our arrangements with our AI provider are on terms under which submitted content is not used for model training.</p>
-<p><strong>We do not show your notes to other users.</strong> Ocreda is single-user by design. Nothing you write is visible to another tester, and your data does not influence what any other tester sees.</p>
+<p><strong>We will never use your notes to train AI models.</strong> Not our own, and not anyone else’s. Our arrangements with our AI providers are on terms under which submitted content is not used for model training.</p>
+<p><strong>We will never show your notes to other people unless you share them.</strong> Your notes are private by default. If you share notes, only the notes you share are shown, along with your name, your profile picture, and the topics they are in. People who save them get their own copy, which may appear in their own suggestions. Nothing else you write is visible to anyone else.</p>
 <p><strong>What we do instead.</strong> We personalize retrieval within your own Account, using your interaction signals to rank your own notes for you. That is different from model training, and we describe it as what it is.</p>
 </div>
 </details><details class="sec" id="s8" open>
@@ -273,7 +289,7 @@ United States</p>
   <div class="body"><p>We process your data on two grounds:</p>
 <ul>
 <li><strong>To perform our agreement with you.</strong> Storing and retrieving your notes is the service you asked for.</li>
-<li><strong>With your consent.</strong> Your consent covers processing your note content through the AI subprocessor described in Section 4, which is presented to you at sign-up rather than buried here.</li>
+<li><strong>With your consent.</strong> Your consent covers processing your note content through the AI subprocessor and model providers described in Section 4, which is presented to you at sign-up rather than buried here.</li>
 </ul>
 <p>You may withdraw consent at any time by closing your Account. Because the AI processing in Section 4 is how the product functions, withdrawing consent means the Service can no longer be provided to you, and your data will be deleted under Section 11.</p>
 </div>
@@ -298,7 +314,7 @@ United States</p>
   <div class="body"><p>We protect your data with:</p>
 <ul>
 <li>Encryption in transit (TLS) and at rest</li>
-<li>Row-level security policies in our database, so that queries cannot return another tester’s rows</li>
+<li>Row-level security policies in our database, so that queries cannot return another tester’s private notes</li>
 <li>Password hashing, so we never store your password</li>
 <li>Access controls limiting internal access to the minimum necessary, with access logged</li>
 <li>Encrypted backups</li>
@@ -309,47 +325,57 @@ United States</p>
 </div>
 </details><details class="sec" id="s11" open>
   <summary><span class="num" aria-hidden="true">11</span><span class="stitle">How Long We Keep Data</span><span class="chev" aria-hidden="true">+</span></summary>
-  <div class="body"><table style="width:98%;">
+  <div class="body"><table>
 <colgroup>
-<col style="width: 44%" />
-<col style="width: 53%" />
+<col style="width: 50%" />
+<col style="width: 50%" />
 </colgroup>
 <thead>
 <tr class="header">
-<th style="text-align: left;">Data</th>
-<th style="text-align: left;">Retention</th>
+<th>Data</th>
+<th>Retention</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: left;">Notes, embeddings, interaction records</td>
-<td style="text-align: left;">While your Account is open</td>
+<td>Notes, embeddings, interaction records</td>
+<td>While your Account is open</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Account details (name, email)</td>
-<td style="text-align: left;">While your Account is open</td>
+<td>Account details (name, email)</td>
+<td>While your Account is open</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">Usage events</td>
-<td style="text-align: left;">While your Account is open</td>
+<td>Usage events</td>
+<td>While your Account is open</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Session recordings (Microsoft Clarity)</td>
-<td style="text-align: left;">Kept by Microsoft on Clarity&rsquo;s schedule, currently up to 30 days for recordings and up to 13 months for aggregate measurements. They are not linked to your Account, so closing it does not remove them early.</td>
+<td>Session recordings (Microsoft Clarity)</td>
+<td>Kept by Microsoft on Clarity’s schedule, currently up to 30 days for recordings and up to 13 months for aggregate measurements. They are not linked to your Account, so closing it does not remove them early.</td>
 </tr>
 <tr class="odd">
-<td style="text-align: left;">Technical and security logs</td>
-<td style="text-align: left;">90 days</td>
+<td>Account creation date</td>
+<td>While your Account is open</td>
 </tr>
 <tr class="even">
-<td style="text-align: left;">Backups</td>
-<td style="text-align: left;">Rolling cycle, fully overwritten within 90 days</td>
+<td>Billing records (invoices, subscription and payment history)</td>
+<td>Kept as long as tax, accounting and legal rules require, which is normally several years. <strong>These are not removed by the deletion timelines below.</strong></td>
+</tr>
+<tr class="odd">
+<td>Technical and security logs</td>
+<td>90 days</td>
+</tr>
+<tr class="even">
+<td>Backups</td>
+<td>Rolling cycle, fully overwritten within 90 days</td>
 </tr>
 </tbody>
 </table>
-<p><strong>When you delete.</strong> Deleting a note removes it and its embedding from active systems immediately. Closing your Account removes all of your content, embeddings, interaction records, and usage events from active systems <strong>within thirty (30) days</strong>, and from backups <strong>within ninety (90) days</strong>, after which no copy remains. The one exception is Clarity session recordings: they are not linked to your Account, so they expire on the schedule in the table above.</p>
-<p>These are the only retention periods that apply. Section 8.4 of the Terms of Service states the same deletion periods for your content; the Clarity period above applies only to session recordings.</p>
-<p><strong>One exception.</strong> If we are subject to a legal hold or an active law enforcement request, we may retain the specific data covered by it for as long as legally required. We will tell you if this affects your deletion request, unless we are legally prohibited from doing so.</p>
+<p><strong>When you delete.</strong> Deleting a note removes it and its embedding from active systems immediately. Closing your Account removes all of your content, embeddings, interaction records, and usage events from active systems <strong>within thirty (30) days</strong>, and from backups <strong>within ninety (90) days</strong>, after which we keep no copy, apart from the exceptions below. Clarity session recordings are one exception: they are not linked to your Account, so they expire on the schedule in the table above.</p>
+<p><strong>Notes you shared are another exception.</strong> Deleting a note does not remove it from a share link you already made; delete the link as well to stop sharing it. If someone has already saved a copy of a note you shared, that copy is theirs and stays with them, even after you delete the note, the link, or your Account.</p>
+<p><strong>Billing records are also an exception.</strong> If you have ever paid us, we must keep invoices and payment history to meet tax, accounting and anti-fraud obligations. Closing your Account does not delete them, and we cannot delete them on request while those obligations last. They contain your billing details and payment amounts — never the content of your notes. Stripe keeps its own copy under the <a href="https://stripe.com/privacy">Stripe Privacy Policy</a>, on its own schedule, which we do not control.</p>
+<p>These are the only retention periods that apply. Section 8.4 of the Terms of Service states the same deletion periods for your content; the Clarity period above applies only to session recordings, and the billing period above only to billing records.</p>
+<p><strong>Legal holds.</strong> If we are subject to a legal hold or an active law enforcement request, we may retain the specific data covered by it for as long as legally required. We will tell you if this affects your deletion request, unless we are legally prohibited from doing so.</p>
 </div>
 </details><details class="sec" id="s12" open>
   <summary><span class="num" aria-hidden="true">12</span><span class="stitle">Cookies</span><span class="chev" aria-hidden="true">+</span></summary>
@@ -359,9 +385,9 @@ United States</p>
 <li><strong>Functional storage</strong>, which remembers interface preferences such as theme and layout</li>
 <li><strong>Analytics cookies from Microsoft Clarity</strong>, which tell Clarity that several pages belong to the same visit and the same browser, so a session can be recorded as one</li>
 </ul>
-<p>Clarity runs for everyone who uses the Service; there is no consent banner. It masks everything you write, and your name, email and picture, before recording anything; it records the app&rsquo;s own interface text. Microsoft sets and reads its cookies under the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</p>
+<p>Clarity runs for everyone who uses the Service; there is no consent banner. It masks everything you write, and your name, email and picture, before recording anything; it records the app’s own interface text, such as buttons and labels. Microsoft sets and reads its cookies under the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Privacy Statement</a>.</p>
 <p><strong>We do not use advertising cookies or pixels.</strong> Our own usage events are stored in our database, not in cookies.</p>
-<p>You can block Clarity with your browser&rsquo;s cookie or tracker settings, or a content blocker. The Service works the same without it.</p>
+<p>You can block Clarity with your browser’s cookie or tracker settings, or a content blocker. The Service works the same without it.</p>
 <p>Essential cookies cannot be disabled without breaking sign-in. You can clear them through your browser at any time, which will sign you out.</p>
 </div>
 </details><details class="sec" id="s13" open>
@@ -384,7 +410,7 @@ United States</p>
 </details><details class="sec" id="s15" open>
   <summary><span class="num" aria-hidden="true">15</span><span class="stitle">Changes to This Notice</span><span class="chev" aria-hidden="true">+</span></summary>
   <div class="body"><p>We review this notice at least every six months, and whenever we change how we handle data.</p>
-<p>For any change that materially affects your rights or how your data is used, we will give you at least <strong>thirty (30) days’</strong> notice by email and in the Service before it takes effect. Adding a subprocessor is a material change and will always be notified.</p>
+<p>For any change that materially affects your rights or how your data is used, we will tell you by email or in the Service when it takes effect. Changes may take effect as soon as we post them. Adding a subprocessor is a material change and will always be notified; changing the AI models or model providers used through OpenRouter is not.</p>
 <p><strong>Changes are not retroactive.</strong> We will not use an update to authorize selling, licensing, or model-training uses of data you gave us under an earlier version. Getting new permission for a new use means asking you, not editing this page.</p>
 <p>The date at the top always reflects the current version. Previous versions are available on request.</p>
 </div>
