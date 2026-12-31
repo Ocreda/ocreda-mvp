@@ -6,8 +6,6 @@ export interface GrowthPeriod {
   /** First day of the period, YYYY-MM-DD. */
   start: string;
   joined: number;
-  /** How many joined in the period before. Null for the first period anyone signed up in. */
-  joinedBefore: number | null;
   /** Everyone with an account by the end of the period. */
   total: number;
   /** The period today falls in, so its count can still rise. */
@@ -31,11 +29,19 @@ function previousPeriod(start: string, unit: GrowthUnit): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The change from the period before, like "+50%". Null when there is nothing to divide by. */
-export function growthChange(period: GrowthPeriod): string | null {
-  if (!period.joinedBefore) return null;
-  const change = Math.round(((period.joined - period.joinedBefore) / period.joinedBefore) * 100);
-  return `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change)}%`;
+/**
+ * How much the total number of people grew in the period, like "+5.3%": those
+ * who joined, against everyone there before them (Dec 30). Not a comparison of
+ * sign-ups with the period before, which goes negative while the total rises.
+ * Null when there was no one before.
+ */
+export function growthRate(period: GrowthPeriod): string | null {
+  const before = period.total - period.joined;
+  if (before <= 0) return null;
+  const rate = (period.joined / before) * 100;
+  if (rate === 0) return '0%';
+  if (rate < 0.1) return '+<0.1%';
+  return `+${rate < 10 ? Number(rate.toFixed(1)) : Math.round(rate).toLocaleString()}%`;
 }
 
 /** Oldest first, ending with the current period. Starts no earlier than the first sign-up. */
@@ -54,8 +60,7 @@ export function growthPeriods(signUps: string[], unit: GrowthUnit, today: string
   let total = signUps.length;
   for (let start = current; start >= earliest && periods.length < PERIODS_SHOWN[unit]; start = previousPeriod(start, unit)) {
     const count = joined.get(start) ?? 0;
-    const joinedBefore = start > earliest ? joined.get(previousPeriod(start, unit)) ?? 0 : null;
-    periods.push({ start, joined: count, joinedBefore, total, current: start === current });
+    periods.push({ start, joined: count, total, current: start === current });
     total -= count;
   }
   return periods.reverse();
